@@ -55,16 +55,42 @@ def check_structure(text: str) -> list[str]:
     return problems
 
 
-def check_entry(text: str) -> list[str]:
+def unreleased_bullets(text: str) -> list[str]:
     body = unreleased_body(text) or ""
     bullets = [
         line.strip()
         for line in body.splitlines()
         if line.strip().startswith(("- ", "* "))
     ]
-    real = [b for b in bullets if PLACEHOLDER not in b.lower()]
-    if not real:
+    return [b for b in bullets if PLACEHOLDER not in b.lower()]
+
+
+def check_entry(text: str) -> list[str]:
+    if not unreleased_bullets(text):
         return ["no entry under '## [Unreleased]'; add a bullet describing the change"]
+    return []
+
+
+def base_ref_of(rev_range: str) -> str:
+    return rev_range.split("...")[0].split("..")[0]
+
+
+def check_new_entry(rev_range: str) -> list[str]:
+    """Require a bullet that this branch adds, not one that was already there."""
+    base = base_ref_of(rev_range)
+    result = subprocess.run(
+        ["git", "show", f"{base}:CHANGELOG.md"],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+    )
+    if result.returncode != 0:
+        # No changelog on the base branch: any entry will do.
+        return check_entry(read())
+    already = set(unreleased_bullets(result.stdout))
+    added = [b for b in unreleased_bullets(read()) if b not in already]
+    if not added:
+        return ["this branch adds no entry under '## [Unreleased]'"]
     return []
 
 
@@ -94,7 +120,7 @@ def main() -> int:
     if args.diff:
         problems += check_diff(args.diff)
     if args.require_entry:
-        problems += check_entry(text)
+        problems += check_new_entry(args.diff) if args.diff else check_entry(text)
 
     for problem in problems:
         print(problem, file=sys.stderr)
