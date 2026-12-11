@@ -30,16 +30,22 @@ climbing over the table in the Kryth grammar page.
 
 Parsed today:
 
-- items: `fn`, `import`, `const`, with `pub` and `pub(pkg)`;
+- items: `fn`, `struct`, `enum`, `impl`, `import`, `const`, with `pub` and
+  `pub(pkg)`;
 - statements: `let`, `var`, assignment, expression statements;
 - expressions: literals, paths, calls with named arguments, field access,
-  indexing, unary and binary operators with the documented precedence, ranges,
-  `if`/`else`, blocks;
+  indexing, the `?` operator, unary and binary operators with the documented
+  precedence, open and closed ranges, `if`/`else`, `match` with guards,
+  `for`/`while`/`loop`, `break`, `continue`, struct literals and blocks;
+- patterns: wildcard, binding, literal, range, variant with payload, tuple;
 - types: paths with generic arguments, references, tuples, `()`.
 
 Not parsed yet, and named as such in the diagnostic rather than guessed at:
-`struct`, `enum`, `impl`, `trait`, `match`, `try`, `async`, `loop`, `mod`,
-closures, attributes and the `?` operator.
+`trait`, `try`/`catch`, `async`, `mod`, closures and attributes.
+
+One provisional rule: a single lower-case name in a pattern binds, while
+`UpperCamelCase` names a variant or constant. Proper resolution decides that
+later; the case convention is what the parser can do without a type checker.
 
 Rules the parser follows:
 
