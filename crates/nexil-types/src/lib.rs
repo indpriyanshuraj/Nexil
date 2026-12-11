@@ -848,20 +848,27 @@ mod tests {
 
     #[test]
     fn a_wrong_argument_count_is_reported() {
-        let messages = messages("fn f(a: Int) -> Int {\n    a\n}\n\nfn main() {\n    f(1, 2)\n}\n");
+        let messages = messages(
+            "fn f(a: Int) -> Int {\n    a\n}\n\nfn main() {\n    let _ = f(1, 2)\n}\n",
+        );
         assert_eq!(messages.len(), 1);
         assert!(messages[0].contains("takes 1 argument"));
     }
 
     #[test]
     fn a_wrong_argument_type_is_reported() {
-        let messages = messages("fn f(a: Int) -> Int {\n    a\n}\n\nfn main() {\n    f(\"text\")\n}\n");
+        let messages = messages(
+            "fn f(a: Int) -> Int {\n    a\n}\n\nfn main() {\n    let _ = f(\"text\")\n}\n",
+        );
         assert_eq!(messages, vec!["expected Int, found String"]);
     }
 
     #[test]
     fn a_named_argument_is_matched_by_name() {
-        let source = "fn greet(name: String, greeting: String) -> String {\n    name\n}\n\nfn main() {\n    greet(greeting = \"hi\", name = \"Ada\")\n}\n";
+        let source = concat!(
+            "fn greet(name: String, greeting: String) -> String {\n    name\n}\n\n",
+            "fn main() {\n    let _ = greet(greeting = \"hi\", name = \"Ada\")\n}\n",
+        );
         assert_eq!(messages(source), Vec::<String>::new());
     }
 
