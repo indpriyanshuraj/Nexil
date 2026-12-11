@@ -1,0 +1,11 @@
+[package]
+name = "nexil-diag"
+description = "Source spans, positions and diagnostics for the Kryth toolchain."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]

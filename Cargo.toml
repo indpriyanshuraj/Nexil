@@ -1,6 +1,11 @@
 [workspace]
 resolver = "2"
-members = ["crates/nexil-lexer", "crates/nexil-cli"]
+members = [
+    "crates/nexil-ast",
+    "crates/nexil-cli",
+    "crates/nexil-diag",
+    "crates/nexil-lexer",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,6 +16,8 @@ repository = "https://github.com/indpriyanshuraj/Nexil"
 authors = ["The Kryth and Nexil Authors"]
 
 [workspace.dependencies]
+nexil-ast = { path = "crates/nexil-ast" }
+nexil-diag = { path = "crates/nexil-diag" }
 nexil-lexer = { path = "crates/nexil-lexer" }
 
 [profile.release]
