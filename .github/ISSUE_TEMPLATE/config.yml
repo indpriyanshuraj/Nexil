@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/indpriyanshuraj/Nexil/security/advisories/new
+    about: Report a vulnerability privately. Please do not open a public issue.
+  - name: Code of Conduct report
+    url: https://github.com/indpriyanshuraj/Nexil/security/advisories/new
+    about: Report a Code of Conduct incident privately to the maintainers.
+  - name: Documentation site
+    url: https://github.com/indpriyanshuraj/Nexil/tree/main/docs
+    about: Read the design decisions and specification before filing a design question.

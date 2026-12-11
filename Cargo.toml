@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = ["crates/nexil-lexer", "crates/nexil-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "Apache-2.0"
+repository = "https://github.com/indpriyanshuraj/Nexil"
+authors = ["The Kryth and Nexil Authors"]
+
+[workspace.dependencies]
+nexil-lexer = { path = "crates/nexil-lexer" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

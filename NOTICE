@@ -1,0 +1,32 @@
+Nexil
+Copyright 2026 The Kryth and Nexil Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes material adapted from third-party projects. Their notices
+follow. No third-party source code is vendored into this repository; the items
+below are documentation text, configuration conventions and build tooling.
+
+## Documentation and policy text
+
+- Contributor Covenant, version 3.0 (CC BY-SA 4.0), stewarded by the
+  Organization for Ethical Source. CODE_OF_CONDUCT.md is adapted from it.
+  https://www.contributor-covenant.org/version/3/0/
+- Conventional Commits 1.0.0 specification (CC BY 3.0).
+  https://www.conventionalcommits.org/en/v1.0.0/
+- The changelog structure follows the Keep a Changelog convention.
+  https://keepachangelog.com/en/1.1.0/
+
+## Build and documentation tooling
+
+- VitePress and Vue (MIT), used to build the documentation site in docs/.
+  https://vitepress.dev
+- GitHub Actions maintained by their respective authors (MIT), referenced by
+  tag in .github/workflows/.
+
+## Language and toolchain inspiration
+
+The Kryth and Nexil designs are informed by publicly documented work on Rust,
+Swift, Kotlin, Scala, Python, LLVM and WebAssembly. No source code from those
+projects is included here; where a design is derived from a published idea, the
+relevant decision record in docs/decisions/ credits it.

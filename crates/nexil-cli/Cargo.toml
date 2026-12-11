@@ -1,0 +1,16 @@
+[package]
+name = "nexil-cli"
+description = "The nexil command-line tool."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "nexil"
+path = "src/main.rs"
+
+[dependencies]
+nexil-lexer.workspace = true
