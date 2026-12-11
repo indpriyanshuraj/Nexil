@@ -16,3 +16,4 @@ path = "src/main.rs"
 nexil-diag.workspace = true
 nexil-lexer.workspace = true
 nexil-parser.workspace = true
+nexil-types.workspace = true

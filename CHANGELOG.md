@@ -29,6 +29,12 @@ While the project is pre-1.0, the minor version may break compatibility.
 - `nexil-ast`: the syntax tree for items, statements, expressions, types and
   patterns, with a span on every node and an S-expression dump for tests and
   for the future `nexil inspect --ast`.
+- `nexil-types`: name resolution and type checking for expressions, statements,
+  calls (including named arguments and methods), struct literals, `if` and
+  `match` branches, and function bodies against their return types. Imported
+  names are `Unknown`, which is compatible with everything, until the standard
+  library is described to the checker.
+- `nexil check` now runs the type checker after the parser.
 - Parser: `struct`, `enum` and `impl` items; `match` with guards and variant
   patterns; `for`, `while` and `loop` with `break` and `continue`; the `?`
   operator; struct literals; tuple, literal and range patterns.

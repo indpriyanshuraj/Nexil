@@ -1,0 +1,17 @@
+[package]
+name = "nexil-types"
+description = "Name resolution and type checking for the Kryth programming language."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+nexil-ast.workspace = true
+nexil-diag.workspace = true
+
+[dev-dependencies]
+nexil-lexer.workspace = true
+nexil-parser.workspace = true
