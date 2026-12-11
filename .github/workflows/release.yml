@@ -90,7 +90,7 @@ jobs:
             echo '```'
           } >> release-notes.md
       - name: Create release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: artifacts/*.tar.gz*
           body_path: release-notes.md
