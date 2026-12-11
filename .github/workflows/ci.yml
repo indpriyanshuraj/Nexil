@@ -103,16 +103,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
       - name: Fetch the base branch
         run: git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
       - name: Require an entry under Unreleased
-        run: |
-          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qx 'CHANGELOG.md'; then
-            echo "CHANGELOG.md was updated"
-          else
-            echo "::error::CHANGELOG.md was not updated. Add an entry under Unreleased."
-            exit 1
-          fi
+        run: >-
+          python tools/check_changelog.py
+          --diff "origin/${{ github.base_ref }}...HEAD"
+          --require-entry
 
   pr-title:
     name: PR title
