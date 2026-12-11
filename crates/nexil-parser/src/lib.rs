@@ -1697,6 +1697,48 @@ mod tests {
         assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
     }
 
+    /// The parser is only useful if it reads the programs the language
+    /// repository actually ships. These are those files, verbatim.
+    #[test]
+    fn parses_the_kryth_examples() {
+        let hello = "// Example: illustrative, not normative.\nimport std::io::{println}\n\nfn main() {\n    println(\"hello from Kryth\")\n}\n";
+
+        let fizzbuzz = concat!(
+            "import std::io::{println}\n\n",
+            "fn classify(n: Int) -> String {\n",
+            "    if n % 15 == 0 {\n        \"FizzBuzz\"\n",
+            "    } else if n % 3 == 0 {\n        \"Fizz\"\n",
+            "    } else if n % 5 == 0 {\n        \"Buzz\"\n",
+            "    } else {\n        n.to_string()\n    }\n}\n\n",
+            "fn main() {\n    for n in 1..=20 {\n        println(classify(n))\n    }\n}\n",
+        );
+
+        let player = concat!(
+            "import std::io::{println}\n\n",
+            "struct Player {\n    name: String,\n    health: Int,\n}\n\n",
+            "impl Player {\n",
+            "    fn new(name: String) -> Player {\n",
+            "        Player { name: name, health: 100 }\n    }\n\n",
+            "    fn take_damage(&mut self, amount: Int) {\n",
+            "        self.health = self.health - amount\n    }\n}\n\n",
+            "fn main() {\n    var player = Player::new(\"Ada\")\n",
+            "    player.take_damage(30)\n    println(player.health)\n}\n",
+        );
+
+        for (name, source) in [
+            ("hello", hello),
+            ("fizzbuzz", fizzbuzz),
+            ("player", player),
+        ] {
+            let (program, diagnostics) = parse_source(source);
+            assert!(
+                diagnostics.is_empty(),
+                "{name} produced {diagnostics:?}"
+            );
+            assert!(!program.items.is_empty(), "{name} produced no items");
+        }
+    }
+
     #[test]
     fn parses_the_hello_conformance_case() {
         let source = "import std::io::{println}\n\nfn main() {\n    println(\"hello\")\n}\n";
