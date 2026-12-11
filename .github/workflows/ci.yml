@@ -95,6 +95,25 @@ jobs:
             **/*.md
             !**/node_modules/**
 
+  changelog:
+    name: Changelog updated
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Fetch the base branch
+        run: git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+      - name: Require an entry under Unreleased
+        run: >-
+          python tools/check_changelog.py
+          --diff "origin/${{ github.base_ref }}...HEAD"
+          --require-entry
+
   pr-title:
     name: PR title
     if: github.event_name == 'pull_request'
