@@ -423,7 +423,8 @@ mod tests {
     #[test]
     fn renders_a_file_level_diagnostic_without_a_snippet() {
         let file = sample();
-        let diagnostic = Diagnostic::error("no `main` function").with_note("a binary package needs one");
+        let diagnostic =
+            Diagnostic::error("no `main` function").with_note("a binary package needs one");
         let rendered = render(&file, &diagnostic);
 
         assert!(rendered.starts_with("error: no `main` function\n"));

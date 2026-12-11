@@ -41,6 +41,12 @@ impl Ident {
     }
 }
 
+impl std::fmt::Display for Ident {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.name)
+    }
+}
+
 /// Who can see an item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Visibility {
@@ -1006,6 +1012,13 @@ mod tests {
         Ident::new(name, Span::new(start, start + name.len()))
     }
 
+    fn ty(name: &str, start: usize) -> Type {
+        Type::new(
+            TypeKind::Path(path(&[name], start), Vec::new()),
+            Span::new(start, start + name.len()),
+        )
+    }
+
     fn path(segments: &[&str], start: usize) -> Path {
         let mut offset = start;
         let mut built = Vec::new();
@@ -1035,30 +1048,33 @@ mod tests {
             params: vec![
                 Param {
                     name: ident("a", 7),
-                    ty: Type::new(TypeKind::Path(path(&["Int"], 10), Vec::new()), Span::new(10, 13)),
+                    ty: ty("Int", 10),
                     default: None,
                     reference: None,
                     span: Span::new(7, 13),
                 },
                 Param {
                     name: ident("b", 15),
-                    ty: Type::new(TypeKind::Path(path(&["Int"], 18), Vec::new()), Span::new(18, 21)),
+                    ty: ty("Int", 18),
                     default: None,
                     reference: None,
                     span: Span::new(15, 21),
                 },
             ],
-            return_type: Some(Type::new(
-                TypeKind::Path(path(&["Int"], 26), Vec::new()),
-                Span::new(26, 29),
-            )),
+            return_type: Some(ty("Int", 26)),
             body: Some(Block {
                 statements: Vec::new(),
                 tail: Some(Box::new(Expr::new(
                     ExprKind::Binary {
                         operator: BinaryOp::Add,
-                        left: Box::new(Expr::new(ExprKind::Path(path(&["a"], 36)), Span::new(36, 37))),
-                        right: Box::new(Expr::new(ExprKind::Path(path(&["b"], 40)), Span::new(40, 41))),
+                        left: Box::new(Expr::new(
+                            ExprKind::Path(path(&["a"], 36)),
+                            Span::new(36, 37),
+                        )),
+                        right: Box::new(Expr::new(
+                            ExprKind::Path(path(&["b"], 40)),
+                            Span::new(40, 41),
+                        )),
                     },
                     Span::new(36, 41),
                 ))),
@@ -1093,10 +1109,7 @@ mod tests {
                     generics: Vec::new(),
                     fields: vec![Field {
                         name: ident("health", 18),
-                        ty: Type::new(
-                            TypeKind::Path(path(&["Int"], 26), Vec::new()),
-                            Span::new(26, 29),
-                        ),
+                        ty: ty("Int", 26),
                         span: Span::new(18, 29),
                     }],
                     span: Span::new(0, 31),
