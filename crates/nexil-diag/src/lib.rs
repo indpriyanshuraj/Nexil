@@ -326,10 +326,7 @@ mod tests {
     use super::*;
 
     fn sample() -> SourceFile {
-        SourceFile::new(
-            "src/main.kryth",
-            "fn main() {\n    let x = 1 ~ 2\n}\n",
-        )
+        SourceFile::new("src/main.kryth", "fn main() {\n    let x = 1 ~ 2\n}\n")
     }
 
     #[test]
@@ -380,7 +377,10 @@ mod tests {
     fn span_text_returns_the_covered_source() {
         let file = sample();
         assert_eq!(file.span_text(Span::new(16, 21)), "let x");
-        assert_eq!(file.span_text(Span::new(0, 10_000)).len(), file.text().len());
+        assert_eq!(
+            file.span_text(Span::new(0, 10_000)).len(),
+            file.text().len()
+        );
     }
 
     #[test]
@@ -451,7 +451,10 @@ mod tests {
         text.push_str("oops");
         let file = SourceFile::new("f", text);
         let offset = file.text().len() - 4;
-        let rendered = render(&file, &Diagnostic::error("bad").at(Span::new(offset, offset + 1)));
+        let rendered = render(
+            &file,
+            &Diagnostic::error("bad").at(Span::new(offset, offset + 1)),
+        );
 
         assert!(rendered.contains(" --> f:12:1"));
         assert!(rendered.contains("12 | oops"));
@@ -460,10 +463,7 @@ mod tests {
     #[test]
     fn a_multiline_span_marks_only_the_first_line() {
         let file = SourceFile::new("f", "one\ntwo\nthree\n");
-        let rendered = render(
-            &file,
-            &Diagnostic::error("this block").at(Span::new(1, 11)),
-        );
+        let rendered = render(&file, &Diagnostic::error("this block").at(Span::new(1, 11)));
 
         assert!(rendered.contains("1 | one"));
         assert!(!rendered.contains("2 | two"));

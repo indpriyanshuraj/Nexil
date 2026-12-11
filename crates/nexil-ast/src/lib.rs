@@ -1123,7 +1123,10 @@ mod tests {
 
     #[test]
     fn a_path_joins_with_double_colons() {
-        assert_eq!(path(&["std", "io", "println"], 0).as_string(), "std::io::println");
+        assert_eq!(
+            path(&["std", "io", "println"], 0).as_string(),
+            "std::io::println"
+        );
         assert_eq!(path(&["Int"], 0).as_string(), "Int");
     }
 
