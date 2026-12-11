@@ -575,8 +575,7 @@ impl<'ast> Checker<'ast> {
                 if let Ty::Named(type_name) = &base_ty {
                     let key = (type_name.clone(), name.name.clone());
                     if let Some(signature) = self.methods.get(&key).cloned() {
-                        let params =
-                            signature.params.iter().skip(1).cloned().collect::<Vec<_>>();
+                        let params = signature.params.iter().skip(1).cloned().collect::<Vec<_>>();
                         self.check_arguments(&params, arguments);
                         return signature.returns;
                     }
@@ -652,7 +651,10 @@ impl<'ast> Checker<'ast> {
             Add | Sub | Mul | Div | Rem => {
                 if !left_ty.is_numeric() && left_ty != Ty::Unknown {
                     let found = left_ty.name();
-                    self.error(left.span, format!("`{operator:?}` needs numbers, found {found}"));
+                    self.error(
+                        left.span,
+                        format!("`{operator:?}` needs numbers, found {found}"),
+                    );
                     return Ty::Unknown;
                 }
                 if !left_ty.compatible(&right_ty) {
@@ -846,20 +848,20 @@ mod tests {
 
     #[test]
     fn a_wrong_argument_count_is_reported() {
-        let messages = messages("fn f(a: Int) {\n    a\n}\n\nfn main() {\n    f(1, 2)\n}\n");
+        let messages = messages("fn f(a: Int) -> Int {\n    a\n}\n\nfn main() {\n    f(1, 2)\n}\n");
         assert_eq!(messages.len(), 1);
         assert!(messages[0].contains("takes 1 argument"));
     }
 
     #[test]
     fn a_wrong_argument_type_is_reported() {
-        let messages = messages("fn f(a: Int) {\n    a\n}\n\nfn main() {\n    f(\"text\")\n}\n");
+        let messages = messages("fn f(a: Int) -> Int {\n    a\n}\n\nfn main() {\n    f(\"text\")\n}\n");
         assert_eq!(messages, vec!["expected Int, found String"]);
     }
 
     #[test]
     fn a_named_argument_is_matched_by_name() {
-        let source = "fn greet(name: String, greeting: String) {\n    name\n}\n\nfn main() {\n    greet(greeting = \"hi\", name = \"Ada\")\n}\n";
+        let source = "fn greet(name: String, greeting: String) -> String {\n    name\n}\n\nfn main() {\n    greet(greeting = \"hi\", name = \"Ada\")\n}\n";
         assert_eq!(messages(source), Vec::<String>::new());
     }
 
@@ -941,7 +943,8 @@ mod tests {
 
     #[test]
     fn an_enum_variant_is_a_value_of_its_enum() {
-        let source = "enum State {\n    Off,\n    On,\n}\n\nfn main() {\n    let s: State = State::Off\n}\n";
+        let source =
+            "enum State {\n    Off,\n    On,\n}\n\nfn main() {\n    let s: State = State::Off\n}\n";
         assert_eq!(messages(source), Vec::<String>::new());
     }
 
@@ -954,7 +957,8 @@ mod tests {
 
     #[test]
     fn the_shipped_examples_type_check() {
-        let hello = "import std::io::{println}\n\nfn main() {\n    println(\"hello from Kryth\")\n}\n";
+        let hello =
+            "import std::io::{println}\n\nfn main() {\n    println(\"hello from Kryth\")\n}\n";
 
         let fizzbuzz = concat!(
             "import std::io::{println}\n\n",
