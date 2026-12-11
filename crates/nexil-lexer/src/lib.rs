@@ -798,7 +798,10 @@ mod tests {
     #[test]
     fn a_tab_counts_to_the_next_multiple_of_four() {
         // One tab and four spaces are the same column, so this is one block.
-        assert_eq!(outline("fn a():\n\tx\n    y\n"), "fn a ( ) : | >> x | y | <<");
+        assert_eq!(
+            outline("fn a():\n\tx\n    y\n"),
+            "fn a ( ) : | >> x | y | <<"
+        );
     }
 
     #[test]
