@@ -5,6 +5,7 @@ members = [
     "crates/nexil-cli",
     "crates/nexil-diag",
     "crates/nexil-lexer",
+    "crates/nexil-parser",
 ]
 
 [workspace.package]
@@ -16,8 +17,10 @@ repository = "https://github.com/indpriyanshuraj/Nexil"
 authors = ["The Kryth and Nexil Authors"]
 
 [workspace.dependencies]
+nexil-ast = { path = "crates/nexil-ast" }
 nexil-diag = { path = "crates/nexil-diag" }
 nexil-lexer = { path = "crates/nexil-lexer" }
+nexil-parser = { path = "crates/nexil-parser" }
 
 [profile.release]
 lto = "thin"

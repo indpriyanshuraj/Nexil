@@ -10,12 +10,31 @@ While the project is pre-1.0, the minor version may break compatibility.
 
 ### Added
 
+- `AGENT.md` documents how a pull request is merged: green CI, every review
+  comment answered or declined with a reason, threads resolved, and CI re-run on
+  the final commit.
+
+### Changed
+
+- `AGENT.md` presents the commit trailer block as an example of this
+  repository's identity rather than a rule, so a fork substitutes its own.
+- CI runs the test suite on Linux only for now; macOS and Windows return once
+  the frontend is stable. Release artifacts for those targets are best-effort
+  until then.
+
 - `nexil-diag`: byte spans, line and column mapping, and a diagnostic renderer
   that prints the offending source line with a caret under the range. Severity
   is always a word, never only a colour.
 - `nexil-ast`: the syntax tree for items, statements, expressions, types and
   patterns, with a span on every node and an S-expression dump for tests and
   for the future `nexil inspect --ast`.
+- `nexil-parser`: recursive descent with precedence climbing for expressions,
+  statements and the `fn`/`import`/`const` items; statement-level error recovery;
+  unimplemented constructs named in the diagnostic instead of guessed at.
+- `nexil check <file>`: lexes and parses a file and renders every diagnostic with
+  the offending source line and a caret.
+- The lexer now emits `NEWLINE` inside brace blocks as well, so brace and
+  indentation blocks both separate statements by newline.
 - Lexer: `INDENT`/`DEDENT` emission so indentation blocks normalise to the same
   stream as brace blocks, `NEWLINE` outside brackets, raw strings, character
   literals, nested block comments and float exponents.

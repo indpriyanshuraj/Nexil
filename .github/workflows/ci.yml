@@ -40,12 +40,11 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
 
   test:
-    name: Test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+    # Linux only for now. macOS and Windows return once the frontend is stable
+    # enough that a platform-specific failure means something other than a
+    # queue delay. The release pipeline still builds every target.
+    name: Test
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable

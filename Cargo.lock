@@ -13,7 +13,9 @@ dependencies = [
 name = "nexil-cli"
 version = "0.1.0"
 dependencies = [
+ "nexil-diag",
  "nexil-lexer",
+ "nexil-parser",
 ]
 
 [[package]]
@@ -23,3 +25,12 @@ version = "0.1.0"
 [[package]]
 name = "nexil-lexer"
 version = "0.1.0"
+
+[[package]]
+name = "nexil-parser"
+version = "0.1.0"
+dependencies = [
+ "nexil-ast",
+ "nexil-diag",
+ "nexil-lexer",
+]

@@ -135,8 +135,11 @@ pub struct Lexer<'src> {
     len: usize,
     /// Indentation columns of the open blocks; always starts with `0`.
     indents: Vec<usize>,
-    /// Bracket nesting depth, which suspends the off-side rule.
+    /// `(` and `[` nesting depth. Inside these, newlines are insignificant.
     depth: usize,
+    /// `{` nesting depth. Inside braces the off-side rule is suspended, but a
+    /// newline still ends a statement, which is what a brace block needs.
+    braces: usize,
     _src: &'src str,
 }
 
@@ -149,6 +152,7 @@ impl<'src> Lexer<'src> {
             len: src.len(),
             indents: vec![0],
             depth: 0,
+            braces: 0,
             _src: src,
         }
     }
@@ -159,7 +163,7 @@ impl<'src> Lexer<'src> {
         let mut at_line_start = true;
 
         loop {
-            if at_line_start && self.depth == 0 {
+            if at_line_start && self.depth == 0 && self.braces == 0 {
                 self.open_and_close_blocks(&mut tokens)?;
                 at_line_start = false;
             }
@@ -173,13 +177,16 @@ impl<'src> Lexer<'src> {
                 None => break,
                 Some('\n') => {
                     self.pos += 1;
+                    // Inside parentheses and brackets a newline is whitespace.
+                    // Inside braces it ends a statement, and it never opens a
+                    // block, because braces already delimit one.
                     let continues = self.depth > 0
                         || continues_expression(&tokens)
                         || self.next_line_starts_with_continuation();
                     if !continues {
                         push_newline(&mut tokens, self.byte_offset());
                     }
-                    at_line_start = !continues;
+                    at_line_start = !continues && self.braces == 0;
                 }
                 Some(_) => {
                     let start = self.byte_offset();
@@ -609,8 +616,10 @@ impl<'src> Lexer<'src> {
         if PUNCTUATION.contains(ch) {
             self.pos += 1;
             match ch {
-                '(' | '[' | '{' => self.depth += 1,
-                ')' | ']' | '}' => self.depth = self.depth.saturating_sub(1),
+                '(' | '[' => self.depth += 1,
+                ')' | ']' => self.depth = self.depth.saturating_sub(1),
+                '{' => self.braces += 1,
+                '}' => self.braces = self.braces.saturating_sub(1),
                 _ => {}
             }
             return Ok(TokenKind::Punct(ch.to_string()));
@@ -815,8 +824,16 @@ mod tests {
     }
 
     #[test]
-    fn brace_blocks_suspend_the_off_side_rule() {
-        assert_eq!(outline("fn main() {\n    x\n}"), "fn main ( ) { x }");
+    fn brace_blocks_suspend_the_off_side_rule_but_not_newlines() {
+        assert_eq!(outline("fn main() {\n    x\n}"), "fn main ( ) { | x | }");
+    }
+
+    #[test]
+    fn statements_inside_braces_are_separated_by_newlines() {
+        assert_eq!(
+            outline("fn main() {\n    let x = 1\n    x\n}"),
+            "fn main ( ) { | let x = 1 | x | }"
+        );
     }
 
     #[test]
