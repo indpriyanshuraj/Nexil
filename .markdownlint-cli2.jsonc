@@ -1,0 +1,19 @@
+{
+  "config": {
+    "MD013": false,
+    "MD033": false,
+    "MD041": false,
+    "MD024": false,
+    "MD034": false,
+    "MD036": false,
+    "MD046": {
+      "style": "consistent"
+    }
+  },
+  "ignores": [
+    "node_modules",
+    "docs/.vitepress/dist",
+    "docs/.vitepress/cache",
+    "CHANGELOG.md"
+  ]
+}

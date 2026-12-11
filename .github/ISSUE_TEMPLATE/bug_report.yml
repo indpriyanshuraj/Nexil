@@ -1,0 +1,81 @@
+name: Bug report
+description: Report behaviour that is wrong, missing or crashes.
+title: "bug: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. A small reproduction is worth more than a long
+        description. If this is a security issue, close this form and use the
+        private reporting link instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: The observed behaviour, including the exact output.
+      placeholder: |
+        Running `nexil run main.kryth` prints ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Commands, and the smallest source file that shows the problem.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Nexil version or revision
+      description: Output of `nexil version`, or the commit you built from.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Linux (glibc)
+        - Linux (musl)
+        - macOS (Apple silicon)
+        - macOS (Intel)
+        - Windows
+        - Termux (Android)
+        - Android (not Termux)
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Execution mode
+      options:
+        - Not applicable
+        - vm
+        - aot
+        - jit
+        - hybrid
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Output with `--output-format=json` if the command supports it.
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues for the same problem.
+          required: true
+        - label: This is not a security issue, and contains no secrets.
+          required: true

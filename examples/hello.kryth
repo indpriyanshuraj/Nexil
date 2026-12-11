@@ -1,0 +1,6 @@
+// Example: the smallest program the lexer can handle.
+import std.io::{println}
+
+fn main() {
+    println("hello from Kryth")
+}

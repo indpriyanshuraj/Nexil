@@ -1,0 +1,5 @@
+# Default reviewers for everything.
+* @indpriyanshuraj
+
+/crates/ @indpriyanshuraj
+/.github/ @indpriyanshuraj

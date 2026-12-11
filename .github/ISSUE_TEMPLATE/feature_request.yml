@@ -1,0 +1,54 @@
+name: Feature request
+description: Propose a capability that does not exist yet.
+title: "feat: "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check `ROADMAP.md` first. Many features are planned but deliberately
+        deferred; the roadmap entry is the place to comment on those.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you unable to do today, and why does it matter?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+      description: What should happen. Sketch the interface if it helps.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: What you tried instead, and why it was not enough.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Language syntax
+        - Type system
+        - Memory model
+        - Error handling
+        - Toolchain CLI
+        - Package manager
+        - Formatter or linter
+        - Language server
+        - Diagnostics
+        - Documentation
+        - Platform support
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked ROADMAP.md and the decision records.
+          required: true
