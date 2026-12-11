@@ -907,7 +907,7 @@ fn dump_type(out: &mut String, ty: &Type) {
             dump_type(out, inner);
         }
         TypeKind::Array { element, length } => {
-            out.push_str("[");
+            out.push('[');
             dump_type(out, element);
             if length.is_some() {
                 out.push_str("; N");
