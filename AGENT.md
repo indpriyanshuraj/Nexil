@@ -132,7 +132,11 @@ Release targets:
 | `x86_64-pc-windows-msvc`      | Windows                               |
 | `aarch64-linux-android`       | **Android and Termux**, shipped every release |
 
-Repository settings CI depends on, which code cannot set:
+Repository settings that matter to this workflow, which code cannot set:
+
+- **Automatically delete head branches**: leave it **off**. It deletes `develop`
+  after a `develop` to `main` merge, which breaks the branch model. If it is on,
+  recreate `develop` at `main` after each release merge:
 
 - Pages source must be **GitHub Actions** if the docs site is deployed here.
 - Branch protection on `main`: require the CI checks, linear history, no direct

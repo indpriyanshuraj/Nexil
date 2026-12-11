@@ -21,14 +21,16 @@ features:
   - title: Termux in every release
     details: aarch64 Android binaries are published with each tag. You never build a compiler on your phone.
   - title: Honest about state
-    details: Pre-alpha. The lexer works; the rest is designed and scheduled, not implemented.
+    details: Pre-alpha. The lexer, the diagnostics and the syntax tree work; the parser, the type checker and the backends are designed and scheduled, not implemented.
 ---
 
 ## Status
 
 | Component        | State       |
 | ---------------- | ----------- |
-| Lexer            | skeleton    |
+| `nexil-diag`     | working     |
+| `nexil-ast`      | working     |
+| Lexer            | working     |
 | Parser           | not started |
 | Type checker     | not started |
 | Bytecode VM      | not started |

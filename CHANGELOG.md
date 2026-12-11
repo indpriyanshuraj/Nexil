@@ -19,7 +19,9 @@ While the project is pre-1.0, the minor version may break compatibility.
 - Lexer: `INDENT`/`DEDENT` emission so indentation blocks normalise to the same
   stream as brace blocks, `NEWLINE` outside brackets, raw strings, character
   literals, nested block comments and float exponents.
-- Documentation site deploys to GitHub Pages on every push to `main`.
+- Documentation site deploys to GitHub Pages on every push to `main`, and the
+  status table on the landing page reflects what actually works.
+- CI now refuses a pull request into `main` that does not touch `CHANGELOG.md`.
 
 ## [0.1.0] - 2026-12-11
 
