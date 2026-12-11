@@ -411,11 +411,17 @@ impl Parser {
                 None
             };
             let name = self.parse_ident("a parameter name")?;
-            if !self.eat_punct(":") {
-                self.expected("`:` after the parameter name")?;
-                return None;
-            }
-            let ty = self.parse_type()?;
+            // `self`, `&self` and `&mut self` are receivers: the type comes from
+            // the impl target, so no annotation is written.
+            let ty = if name.name == "self" && !self.check_punct(":") {
+                None
+            } else {
+                if !self.eat_punct(":") {
+                    self.expected("`:` after the parameter name")?;
+                    return None;
+                }
+                Some(self.parse_type()?)
+            };
             let default = if self.eat_punct("=") {
                 Some(self.parse_expression()?)
             } else {
@@ -1697,6 +1703,12 @@ mod tests {
         assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
     }
 
+    fn assert_parses(name: &str, source: &str) {
+        let (program, diagnostics) = parse_source(source);
+        assert!(diagnostics.is_empty(), "{name} produced {diagnostics:?}");
+        assert!(!program.items.is_empty(), "{name} produced no items");
+    }
+
     /// The parser is only useful if it reads the programs the language
     /// repository actually ships. These are those files, verbatim.
     #[test]
@@ -1725,18 +1737,17 @@ mod tests {
             "    player.take_damage(30)\n    println(player.health)\n}\n",
         );
 
-        for (name, source) in [
-            ("hello", hello),
-            ("fizzbuzz", fizzbuzz),
-            ("player", player),
-        ] {
-            let (program, diagnostics) = parse_source(source);
-            assert!(
-                diagnostics.is_empty(),
-                "{name} produced {diagnostics:?}"
-            );
-            assert!(!program.items.is_empty(), "{name} produced no items");
-        }
+        assert_parses("hello", hello);
+        assert_parses("fizzbuzz", fizzbuzz);
+        assert_parses("player", player);
+    }
+
+    #[test]
+    fn parses_a_method_receiver() {
+        assert_eq!(
+            dump("impl Player {\n    fn hit(&mut self, n: Int) {\n        x\n    }\n}\n"),
+            "(program (impl Player (fn hit (params (self _) (n Int)) (block x))))"
+        );
     }
 
     #[test]

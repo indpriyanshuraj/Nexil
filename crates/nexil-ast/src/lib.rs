@@ -128,8 +128,9 @@ pub struct Function {
 pub struct Param {
     /// The binding name.
     pub name: Ident,
-    /// The declared type.
-    pub ty: Type,
+    /// The declared type. Absent for a method receiver, whose type comes from
+    /// the `impl` target.
+    pub ty: Option<Type>,
     /// The default value from `name: T = expr`.
     pub default: Option<Expr>,
     /// `&T` is `Some(Shared)`, `&mut T` is `Some(Mutable)`, a by-value
@@ -750,7 +751,10 @@ fn dump_function(out: &mut String, function: &Function) {
         out.push_str(" (params");
         for param in &function.params {
             let _ = write!(out, " ({} ", param.name.name);
-            dump_type(out, &param.ty);
+            match &param.ty {
+                Some(ty) => dump_type(out, ty),
+                None => out.push('_'),
+            }
             out.push(')');
         }
         out.push(')');
@@ -1150,14 +1154,14 @@ mod tests {
             params: vec![
                 Param {
                     name: ident("a", 7),
-                    ty: ty("Int", 10),
+                    ty: Some(ty("Int", 10)),
                     default: None,
                     reference: None,
                     span: Span::new(7, 13),
                 },
                 Param {
                     name: ident("b", 15),
-                    ty: ty("Int", 18),
+                    ty: Some(ty("Int", 18)),
                     default: None,
                     reference: None,
                     span: Span::new(15, 21),
