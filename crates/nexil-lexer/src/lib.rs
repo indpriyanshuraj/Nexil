@@ -245,6 +245,11 @@ impl<'src> Lexer<'src> {
 
             match self.peek(0) {
                 None => return Ok(None),
+                // A CRLF line ending is one line ending: step over the CR and let
+                // the LF case below do the work.
+                Some('\r') if self.peek(1) == Some('\n') => {
+                    self.pos += 1;
+                }
                 Some('\n') => {
                     self.pos += 1;
                 }
@@ -872,6 +877,14 @@ mod tests {
     #[test]
     fn a_colon_opens_a_block_rather_than_continuing() {
         assert_eq!(outline("fn a():\n    x"), "fn a ( ) : | >> x <<");
+    }
+
+    #[test]
+    fn crlf_blank_lines_do_not_close_a_block() {
+        assert_eq!(
+            outline("fn a():\r\n    x\r\n\r\n    y\r\n"),
+            "fn a ( ) : | >> x | y | <<"
+        );
     }
 
     #[test]
