@@ -1,6 +1,7 @@
 //! The `nexil` command-line tool.
 //!
-//! Three commands exist: `version`, `lex` and `check`. Everything else in the
+//! Three commands exist: `version`, `lex` and `check`. `check` runs the whole
+//! front end: lexer, parser and type checker. Everything else in the
 //! CLI design (`run`, `build`, `fmt`, `lsp`, ...) is specified in
 //! `docs/guide/cli.md` and arrives with the rest of the compiler.
 
@@ -19,7 +20,7 @@ Usage:
 Commands:
   version            print the version and exit
   lex <file>         tokenise a Kryth source file and report the token count
-  check <file>       lex and parse a file, and report every diagnostic
+  check <file>       lex, parse and type-check a file, and report every diagnostic
   help               print this message
 
 The VM, native backends, package manager, formatter and language server are not
@@ -106,7 +107,10 @@ fn check_command(args: &[String]) -> ExitCode {
         }
     };
 
-    let (program, diagnostics) = nexil_parser::parse(tokens);
+    let (program, mut diagnostics) = nexil_parser::parse(tokens);
+    if diagnostics.is_empty() {
+        diagnostics = nexil_types::check(&program);
+    }
 
     if diagnostics.is_empty() {
         println!(

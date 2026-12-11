@@ -39,7 +39,7 @@ nexil-types      name resolution, inference, typed IR
 | `nexil-ast`      | Syntax tree, with spans on every node   | working     |
 | `nexil-lexer`    | Tokens, including `INDENT`/`DEDENT`     | working     |
 | `nexil-parser`   | Parser from tokens to `nexil-ast`       | working     |
-| `nexil-types`    | Resolution, inference, typed IR         | planned     |
+| `nexil-types`    | Resolution and type checking            | working     |
 | `nexil-vm`       | Bytecode compiler and interpreter       | planned     |
 | `nexil-cli`      | The `nexil` binary                      | skeleton    |
 
