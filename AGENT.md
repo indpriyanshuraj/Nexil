@@ -83,7 +83,10 @@ fix(vm): keep stack depth after a caught exception
 chore: bump vitepress
 ```
 
-Every commit ends with:
+Every commit ends with a trailer block. **The block below is an example of the
+identity this repository uses today; it is not a rule for your fork.** If you
+fork Nexil or contribute from another account, sign off with your own name and
+your own GitHub noreply address. The shape is what matters, not these lines:
 
 ```text
 Co-authored-by: Priyanshu Raj <243560345+indpriyanshuraj@users.noreply.github.com>
@@ -91,13 +94,39 @@ Co-authored-by: sarvam-agents[bot] <330910099+sarvam-agents[bot]@users.noreply.g
 Signed-off-by: Priyanshu Raj (bot) <351790193+indpriyanshuraj-bot@users.noreply.github.com>
 ```
 
-`Signed-off-by` is mandatory. `Co-authored-by` credits every author, including
-agents. `Reviewed-by` is optional and only for a real review.
-
-Never use a personal email address anywhere: commits, files, issues, logs. Use
-the GitHub noreply addresses above.
+- `Signed-off-by` is mandatory and must be yours. It is the Developer Certificate
+  of Origin: you are certifying that you have the right to submit the work under
+  the project licence.
+- `Co-authored-by` credits everyone who wrote the change, including automated
+  agents. One line per co-author.
+- `Reviewed-by` is optional, and only for a review that actually happened.
+- Never use a personal email address anywhere: commits, files, issues, logs. Use
+  the `@users.noreply.github.com` address of the account that made the commit.
 
 Full detail: [`docs/contributing/commits.md`](docs/contributing/commits.md).
+
+## Before merging a pull request
+
+A pull request is merged by someone who has read everything attached to it.
+Automated reviewers comment too, and their comments are not decoration.
+
+1. **Every CI job is green.** A red job is never merged "because the failure is
+   unrelated". Either fix it, or say in the pull request why the check itself is
+   wrong, and fix the check in the same change.
+2. **Read every review comment**, human or automated (Codex, Copilot and
+   friends). The automated ones are frequently right about edge cases.
+3. **Answer each one**, and say which of the three you did:
+   - fixed it, in a new commit on the same branch;
+   - fixed it differently, with the reason the alternative is better;
+   - declined it, with something a reader can check: a decision record, a
+     specification line, or a measurement.
+4. **Resolve the thread** once it is addressed. An unresolved comment is an
+   unaddressed comment.
+5. **Re-run CI after the last commit.** The merge happens on a green run of the
+   final commit, not of an earlier one.
+
+A suggestion that turns out to be wrong still gets an answer: the next reader
+will have the same question.
 
 ## Signed commits
 
@@ -117,10 +146,12 @@ GitHub.
 
 | Workflow                      | Trigger                  | Does                                                     |
 | ----------------------------- | ------------------------ | -------------------------------------------------------- |
-| `.github/workflows/ci.yml`    | push to `main`/`develop`, PRs | `fmt`, `clippy -D warnings`, tests on Linux/macOS/Windows, docs build, PR title check |
+| `.github/workflows/ci.yml`    | push to `main`/`develop`, PRs | `fmt`, `clippy -D warnings`, tests on Linux, docs build, markdown lint, changelog gate, PR title check |
 | `.github/workflows/release.yml` | tag `v*`, manual       | builds every target including `aarch64-linux-android`, attaches tarballs to the release |
 
-Release targets:
+Only Linux runs the test suite for now; macOS and Windows are dropped from CI
+until the frontend is stable, so their release artifacts are best-effort until
+then. Release targets:
 
 | Target                        | Why                                   |
 | ----------------------------- | ------------------------------------- |

@@ -25,14 +25,31 @@ Outstanding work:
 
 ## Parser
 
-Planned. Requirements:
+Implemented in `crates/nexil-parser`, as recursive descent with precedence
+climbing over the table in the Kryth grammar page.
 
-- Recursive descent with a Pratt expression parser using the precedence table in
-  the Kryth grammar page.
-- Error recovery at statement boundaries, so one mistake produces one
-  diagnostic rather than a cascade.
-- Every node carries a span; no node is constructed without one.
-- The parser never guesses. If the grammar does not allow it, it is an error.
+Parsed today:
+
+- items: `fn`, `import`, `const`, with `pub` and `pub(pkg)`;
+- statements: `let`, `var`, assignment, expression statements;
+- expressions: literals, paths, calls with named arguments, field access,
+  indexing, unary and binary operators with the documented precedence, ranges,
+  `if`/`else`, blocks;
+- types: paths with generic arguments, references, tuples, `()`.
+
+Not parsed yet, and named as such in the diagnostic rather than guessed at:
+`struct`, `enum`, `impl`, `trait`, `match`, `try`, `async`, `loop`, `mod`,
+closures, attributes and the `?` operator.
+
+Rules the parser follows:
+
+- every node carries a span; no node is constructed without one;
+- recovery is at statement boundaries inside a block, so one mistake produces
+  one diagnostic instead of a cascade;
+- a trailing expression stays in tail position even when a newline separates it
+  from the closing brace, which is what makes implicit returns work;
+- the parser never invents a production. If the grammar does not allow it, it is
+  an error.
 
 ## Type checker
 

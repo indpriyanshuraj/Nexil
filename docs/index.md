@@ -31,7 +31,7 @@ features:
 | `nexil-diag`     | working     |
 | `nexil-ast`      | working     |
 | Lexer            | working     |
-| Parser           | not started |
+| Parser           | partial     |
 | Type checker     | not started |
 | Bytecode VM      | not started |
 | LLVM backend     | not started |
