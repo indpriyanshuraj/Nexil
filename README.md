@@ -6,9 +6,9 @@ manager, formatter, linter, language server and release engineering.
 
 Kryth is the language. Nexil is everything that makes it usable.
 
-> **Status: pre-alpha.** The lexer and the parser are complete for the constructs
-> the specification describes, and `nexil check` reports syntax errors. There is
-> no type checker and no working compiler yet. The architecture, CI and release
+> **Status: pre-alpha.** The lexer, the parser and a first type checker work;
+> `nexil check` reports syntax and type errors. There is no code generator and no
+> runtime yet. The architecture, CI and release
 > pipeline are in place so that language work can start without building
 > infrastructure first.
 
@@ -20,6 +20,7 @@ crates/
 ├── nexil-ast/      the syntax tree, with a span on every node
 ├── nexil-lexer/    tokeniser, including indentation blocks
 ├── nexil-parser/   parser from tokens to the syntax tree
+├── nexil-types/    name resolution and type checking
 └── nexil-cli/      the `nexil` binary: `version`, `lex`, `check`
 ```
 

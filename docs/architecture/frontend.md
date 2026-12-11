@@ -59,8 +59,32 @@ Rules the parser follows:
 
 ## Type checker
 
-Planned. Name resolution, inference with the documented defaults, trait bounds,
-`match` exhaustiveness, and a typed IR that every backend consumes.
+Implemented in `crates/nexil-types`, as a single pass over the tree.
 
-Lifetime inference lives here and is non-lexical. There is no lifetime syntax to
-parse (Kryth decision 0005).
+Checks today:
+
+- name resolution: locals, constants, functions, struct fields, enum variants,
+  methods and associated functions;
+- expression types, with the documented literal defaults (`Int`, `Float64`);
+- argument count and types, including named arguments matched by name;
+- arithmetic, comparison and logic operands;
+- `if` conditions and branch agreement, `match` arm agreement, `while` conditions;
+- struct literal completeness, duplicate fields and field types;
+- a function body against its declared return type;
+- `self` bound to the `impl` target.
+
+Not checked yet, and named rather than guessed:
+
+- generics, traits and `impl` coherence;
+- `match` exhaustiveness — arm types are checked, coverage is not;
+- ownership, borrows and moves, which is the next pass;
+- `?`, which needs `Result` and `Option` from the standard library.
+
+### The `Unknown` type
+
+The standard library is not described to the checker, so a name introduced by an
+`import` has no signature and is given `Unknown`. `Unknown` is compatible with
+every type and silences the checks it touches, which keeps `println("hello")`
+from being an error while `std.io` is still being designed. It is a deliberate,
+documented hole: when the library exists, imports resolve to real signatures and
+the hole closes.
