@@ -177,8 +177,8 @@ impl<'src> Lexer<'src> {
                 None => break,
                 Some('\n') => {
                     self.pos += 1;
-                    let continues = continues_expression(&tokens)
-                        || self.next_line_starts_with_continuation();
+                    let continues =
+                        continues_expression(&tokens) || self.next_line_starts_with_continuation();
                     // A brace block separates statements by newline even when the
                     // block sits inside a call. Outside braces, a newline only
                     // matters at bracket depth zero.

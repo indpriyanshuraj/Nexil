@@ -1157,10 +1157,7 @@ mod tests {
 
     #[test]
     fn parses_a_selective_import() {
-        assert_eq!(
-            dump("import a::b::{c, d}\n"),
-            "(program (import a::b))"
-        );
+        assert_eq!(dump("import a::b::{c, d}\n"), "(program (import a::b))");
     }
 
     #[test]
