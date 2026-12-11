@@ -266,10 +266,16 @@ impl<'src> Lexer<'src> {
                 }
                 Some('/') if self.peek(1) == Some('*') => {
                     self.skip_block_comment()?;
-                    if self.peek(0) == Some('\n') {
+                    // Trailing spaces, and a CRLF ending, still make this a
+                    // comment-only line: it must not open or close a block.
+                    while matches!(self.peek(0), Some(' ') | Some('\t')) {
                         self.pos += 1;
-                    } else {
-                        return Ok(Some(column));
+                    }
+                    match self.peek(0) {
+                        None => return Ok(None),
+                        Some('\r') if self.peek(1) == Some('\n') => self.pos += 2,
+                        Some('\n') => self.pos += 1,
+                        Some(_) => return Ok(Some(column)),
                     }
                 }
                 Some(_) => return Ok(Some(column)),
@@ -877,6 +883,22 @@ mod tests {
     #[test]
     fn a_colon_opens_a_block_rather_than_continuing() {
         assert_eq!(outline("fn a():\n    x"), "fn a ( ) : | >> x <<");
+    }
+
+    #[test]
+    fn a_block_comment_line_does_not_change_indentation() {
+        assert_eq!(
+            outline("fn a():\n    x\n    /* note */\n    y\n"),
+            "fn a ( ) : | >> x | y | <<"
+        );
+        assert_eq!(
+            outline("fn a():\n    x\n/* note */\n    y\n"),
+            "fn a ( ) : | >> x | y | <<"
+        );
+        assert_eq!(
+            outline("fn a():\r\n    x\r\n    /* note */   \r\n    y\r\n"),
+            "fn a ( ) : | >> x | y | <<"
+        );
     }
 
     #[test]
