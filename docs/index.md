@@ -28,7 +28,9 @@ features:
 
 | Component        | State       |
 | ---------------- | ----------- |
-| Lexer            | skeleton    |
+| `nexil-diag`     | working     |
+| `nexil-ast`      | working     |
+| Lexer            | working     |
 | Parser           | not started |
 | Type checker     | not started |
 | Bytecode VM      | not started |

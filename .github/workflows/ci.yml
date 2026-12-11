@@ -95,6 +95,25 @@ jobs:
             **/*.md
             !**/node_modules/**
 
+  changelog:
+    name: Changelog updated
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Fetch the base branch
+        run: git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+      - name: Require an entry under Unreleased
+        run: |
+          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qx 'CHANGELOG.md'; then
+            echo "CHANGELOG.md was updated"
+          else
+            echo "::error::CHANGELOG.md was not updated. Add an entry under Unreleased."
+            exit 1
+          fi
+
   pr-title:
     name: PR title
     if: github.event_name == 'pull_request'
