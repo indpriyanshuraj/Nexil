@@ -35,8 +35,10 @@ nexil-types      name resolution, inference, typed IR
 
 | Crate            | Responsibility                          | State       |
 | ---------------- | --------------------------------------- | ----------- |
+| `nexil-diag`     | Spans, line/column mapping, diagnostics | working     |
+| `nexil-ast`      | Syntax tree, with spans on every node   | working     |
 | `nexil-lexer`    | Tokens                                  | skeleton    |
-| `nexil-parser`   | AST                                     | planned     |
+| `nexil-parser`   | Parser from tokens to `nexil-ast`       | planned     |
 | `nexil-types`    | Resolution, inference, typed IR         | planned     |
 | `nexil-vm`       | Bytecode compiler and interpreter       | planned     |
 | `nexil-cli`      | The `nexil` binary                      | skeleton    |

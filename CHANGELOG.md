@@ -10,7 +10,16 @@ While the project is pre-1.0, the minor version may break compatibility.
 
 ### Added
 
-- Nothing yet.
+- `nexil-diag`: byte spans, line and column mapping, and a diagnostic renderer
+  that prints the offending source line with a caret under the range. Severity
+  is always a word, never only a colour.
+- `nexil-ast`: the syntax tree for items, statements, expressions, types and
+  patterns, with a span on every node and an S-expression dump for tests and
+  for the future `nexil inspect --ast`.
+- Lexer: `INDENT`/`DEDENT` emission so indentation blocks normalise to the same
+  stream as brace blocks, `NEWLINE` outside brackets, raw strings, character
+  literals, nested block comments and float exponents.
+- Documentation site deploys to GitHub Pages on every push to `main`.
 
 ## [0.1.0] - 2026-12-11
 
