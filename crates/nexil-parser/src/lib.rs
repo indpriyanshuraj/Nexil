@@ -59,6 +59,9 @@ fn is_binding_name(name: &str) -> bool {
 
 struct Parser {
     tokens: Vec<Token>,
+    /// True while parsing a condition or a loop subject, where `{` opens the
+    /// block rather than a struct literal.
+    restrict_struct: bool,
     pos: usize,
     diagnostics: Vec<Diagnostic>,
     last_end: usize,
@@ -68,6 +71,7 @@ impl Parser {
     fn new(tokens: Vec<Token>) -> Self {
         Self {
             tokens,
+            restrict_struct: false,
             pos: 0,
             diagnostics: Vec::new(),
             last_end: 0,
@@ -920,6 +924,15 @@ impl Parser {
         self.parse_binary(0)
     }
 
+    /// Parses an expression in a position where `{` must open a block.
+    fn parse_condition(&mut self) -> Option<Expr> {
+        let saved = self.restrict_struct;
+        self.restrict_struct = true;
+        let result = self.parse_expression();
+        self.restrict_struct = saved;
+        result
+    }
+
     fn parse_binary(&mut self, min_precedence: u8) -> Option<Expr> {
         let mut left = self.parse_unary()?;
 
@@ -1254,9 +1267,13 @@ impl Parser {
     }
 
     fn looks_like_struct_literal(&self) -> bool {
-        self.check_punct("{")
-            && matches!(self.peek_at(1), TokenKind::Ident(_))
-            && matches!(self.peek_at(2), TokenKind::Punct(text) if text == ":")
+        if self.restrict_struct || !self.check_punct("{") {
+            return false;
+        }
+        // `Name {}` or `Name { field: value }`.
+        matches!(self.peek_at(1), TokenKind::Punct(text) if text == "}")
+            || (matches!(self.peek_at(1), TokenKind::Ident(_))
+                && matches!(self.peek_at(2), TokenKind::Punct(text) if text == ":"))
     }
 
     fn parse_struct_literal(&mut self, start: usize, path: Path) -> Option<Expr> {
@@ -1302,7 +1319,7 @@ impl Parser {
             self.expected("`in` after the loop pattern")?;
             return None;
         }
-        let iterable = self.parse_expression()?;
+        let iterable = self.parse_condition()?;
         let body = self.parse_block()?;
         Some(Expr::new(
             ExprKind::For {
@@ -1316,7 +1333,7 @@ impl Parser {
 
     fn parse_while(&mut self, start: usize) -> Option<Expr> {
         self.advance();
-        let condition = self.parse_expression()?;
+        let condition = self.parse_condition()?;
         let body = self.parse_block()?;
         Some(Expr::new(
             ExprKind::While {
@@ -1335,7 +1352,7 @@ impl Parser {
 
     fn parse_match(&mut self, start: usize) -> Option<Expr> {
         self.advance();
-        let scrutinee = self.parse_expression()?;
+        let scrutinee = self.parse_condition()?;
         if !self.eat_punct("{") {
             self.expected("`{` after the match subject")?;
             return None;
@@ -1381,7 +1398,7 @@ impl Parser {
 
     fn parse_if(&mut self, start: usize) -> Option<Expr> {
         self.advance();
-        let condition = self.parse_expression()?;
+        let condition = self.parse_condition()?;
         let then_block = self.parse_block()?;
 
         let else_branch = if self.eat_word("else") {
@@ -1582,7 +1599,7 @@ mod tests {
         let source = "fn label(s: State) -> String {\n    match s {\n        State::On(n) => \"on\",\n        State::Off => \"off\",\n        _ => \"unknown\",\n    }\n}\n";
         assert_eq!(
             dump(source),
-            "(program (fn label (params (s State)) (returns String) (block (match s (arm (State::On n) \"on\") (arm State::Off \"off\") (arm _ \"unknown\")))))"
+            "(program (fn label (params (s State)) (returns String) (block (match s (arm (State::On n) _ \"on\") (arm State::Off _ \"off\") (arm _ _ \"unknown\")))))"
         );
     }
 
@@ -1591,7 +1608,23 @@ mod tests {
         let source = "fn f(x: Int) -> Int {\n    match x {\n        n if n > 0 => 1,\n        _ => 0,\n    }\n}\n";
         assert_eq!(
             dump(source),
-            "(program (fn f (params (x Int)) (returns Int) (block (match x (arm n 1) (arm _ 0)))))"
+            "(program (fn f (params (x Int)) (returns Int) (block (match x (arm n (> n 0) 1) (arm _ _ 0)))))"
+        );
+    }
+
+    #[test]
+    fn parses_an_empty_struct_literal() {
+        assert_eq!(
+            dump("fn main() {\n    let e = Empty {}\n}\n"),
+            "(program (fn main (block (let e (struct-literal Empty)))))"
+        );
+    }
+
+    #[test]
+    fn a_condition_brace_opens_a_block_not_a_struct_literal() {
+        assert_eq!(
+            dump("fn main() {\n    if flag {\n        1\n    }\n}\n"),
+            "(program (fn main (block (if flag (block 1)))))"
         );
     }
 

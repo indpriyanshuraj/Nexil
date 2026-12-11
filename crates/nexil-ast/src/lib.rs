@@ -901,8 +901,16 @@ fn dump_expr(out: &mut String, expression: &Expr) {
             out.push_str("(match ");
             dump_expr(out, scrutinee);
             for arm in arms {
+                // Three elements always: pattern, guard, body. An arm without a
+                // guard prints `_`, so a guarded arm cannot be mistaken for an
+                // unguarded one.
                 out.push_str(" (arm ");
                 dump_pattern(out, &arm.pattern);
+                out.push(' ');
+                match &arm.guard {
+                    Some(guard) => dump_expr(out, guard),
+                    None => out.push('_'),
+                }
                 out.push(' ');
                 dump_expr(out, &arm.body);
                 out.push(')');
@@ -1294,7 +1302,7 @@ mod tests {
 
         assert_eq!(
             program.dump(),
-            "(program (fn label (block (match score (arm (90..=100) \"A\")))))"
+            "(program (fn label (block (match score (arm (90..=100) _ \"A\")))))"
         );
     }
 }
