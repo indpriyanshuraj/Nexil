@@ -56,13 +56,20 @@ def check_structure(text: str) -> list[str]:
 
 
 def unreleased_bullets(text: str) -> list[str]:
+    """Top-level bullets under Unreleased, ignoring fenced code blocks."""
     body = unreleased_body(text) or ""
-    bullets = [
-        line.strip()
-        for line in body.splitlines()
-        if line.strip().startswith(("- ", "* "))
-    ]
-    return [b for b in bullets if PLACEHOLDER not in b.lower()]
+    bullets = []
+    in_fence = False
+    for line in body.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if stripped.startswith(("- ", "* ")) and PLACEHOLDER not in stripped.lower():
+            bullets.append(stripped)
+    return bullets
 
 
 def check_entry(text: str) -> list[str]:
