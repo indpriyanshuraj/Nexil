@@ -14,13 +14,15 @@
 //! - a line indented less emits one [`TokenKind::Dedent`] per level closed;
 //! - inside `(`, `[` and `{` the off-side rule is suspended, so newlines and
 //!   indentation are insignificant there;
-//! - blank lines and comment-only lines never change indentation.
+//! - blank lines and comment-only lines never change indentation;
+//! - a line that continues an expression opens no block: a line ending in a
+//!   binary operator, `,`, `=` or `::`, or a following line that starts with
+//!   `.` or `?`, is part of the same statement;
+//! - a line break inside a block comment ends the logical line, because Kryth
+//!   ends statements at newlines, but it does not change indentation.
 //!
 //! Known limitations, all documented rather than guessed at:
 //!
-//! - a block comment that spans lines resets the line it ends on, so code
-//!   immediately after its closing `*/` is measured from the comment's own
-//!   line;
 //! - `r#` raw strings are not accepted, only `r"..."`;
 //! - columns count bytes, not display width.
 
@@ -106,6 +108,13 @@ const OPERATORS: [&str; 12] = [
 /// A tab advances to the next multiple of this many columns.
 const TAB_WIDTH: usize = 4;
 
+/// Operators after which a line break continues the expression rather than
+/// ending the statement. `:` is deliberately absent: it opens a block.
+const CONTINUATION: [&str; 18] = [
+    "+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "=", "->", "=>", "::",
+    ",",
+];
+
 fn decode_escape(escaped: char) -> char {
     match escaped {
         'n' => '\n',
@@ -155,16 +164,22 @@ impl<'src> Lexer<'src> {
                 at_line_start = false;
             }
 
-            self.skip_trivia()?;
+            if self.skip_trivia()? && self.depth == 0 {
+                push_newline(&mut tokens, self.byte_offset());
+                at_line_start = false;
+            }
 
             match self.peek(0) {
                 None => break,
                 Some('\n') => {
                     self.pos += 1;
-                    if self.depth == 0 {
+                    let continues = self.depth > 0
+                        || continues_expression(&tokens)
+                        || self.next_line_starts_with_continuation();
+                    if !continues {
                         push_newline(&mut tokens, self.byte_offset());
                     }
-                    at_line_start = self.depth == 0;
+                    at_line_start = !continues;
                 }
                 Some(_) => {
                     let start = self.byte_offset();
@@ -307,7 +322,10 @@ impl<'src> Lexer<'src> {
         self.chars.get(self.pos + ahead).map(|&(_, ch)| ch)
     }
 
-    fn skip_trivia(&mut self) -> Result<(), LexError> {
+    /// Skips spaces, tabs and comments. Returns true when a block comment
+    /// contained a line break, which ends the logical line.
+    fn skip_trivia(&mut self) -> Result<bool, LexError> {
+        let mut saw_newline = false;
         loop {
             match self.peek(0) {
                 Some(' ') | Some('\t') | Some('\r') => self.pos += 1,
@@ -319,17 +337,35 @@ impl<'src> Lexer<'src> {
                         self.pos += 1;
                     }
                 }
-                Some('/') if self.peek(1) == Some('*') => self.skip_block_comment()?,
-                _ => return Ok(()),
+                Some('/') if self.peek(1) == Some('*') => {
+                    if self.skip_block_comment()? {
+                        saw_newline = true;
+                    }
+                }
+                _ => return Ok(saw_newline),
             }
         }
     }
 
+    /// True when the next line starts with something that continues the
+    /// previous expression rather than beginning a new statement.
+    fn next_line_starts_with_continuation(&self) -> bool {
+        let mut ahead = 0;
+        while matches!(self.peek(ahead), Some(' ') | Some('\t')) {
+            ahead += 1;
+        }
+        matches!(self.peek(ahead), Some('.') | Some('?'))
+    }
+
     /// Skips a `/* ... */` comment. Kryth block comments nest.
-    fn skip_block_comment(&mut self) -> Result<(), LexError> {
+    ///
+    /// Returns true when the comment contained a line break, so the caller can
+    /// keep the statement boundary the source implies.
+    fn skip_block_comment(&mut self) -> Result<bool, LexError> {
         let start = self.byte_offset();
         self.pos += 2;
         let mut depth = 1usize;
+        let mut saw_newline = false;
         while let Some(ch) = self.peek(0) {
             if ch == '/' && self.peek(1) == Some('*') {
                 depth += 1;
@@ -340,9 +376,12 @@ impl<'src> Lexer<'src> {
                 depth -= 1;
                 self.pos += 2;
                 if depth == 0 {
-                    return Ok(());
+                    return Ok(saw_newline);
                 }
                 continue;
+            }
+            if ch == '\n' {
+                saw_newline = true;
             }
             self.pos += 1;
         }
@@ -569,6 +608,17 @@ impl<'src> Lexer<'src> {
             message: format!("unexpected character `{ch}`"),
             offset: start,
         })
+    }
+}
+
+/// True when the last token leaves the expression open.
+fn continues_expression(tokens: &[Token]) -> bool {
+    match tokens.last() {
+        Some(token) => match &token.kind {
+            TokenKind::Punct(text) => CONTINUATION.contains(&text.as_str()),
+            _ => false,
+        },
+        None => false,
     }
 }
 
@@ -802,6 +852,31 @@ mod tests {
             outline("fn a():\n\tx\n    y\n"),
             "fn a ( ) : | >> x | y | <<"
         );
+    }
+
+    #[test]
+    fn an_expression_continues_after_a_binary_operator() {
+        assert_eq!(outline("let x = 1 +\n    2"), "let x = 1 + 2");
+    }
+
+    #[test]
+    fn an_expression_continues_after_an_equals_sign() {
+        assert_eq!(outline("let x =\n    5"), "let x = 5");
+    }
+
+    #[test]
+    fn a_line_starting_with_a_dot_continues_the_expression() {
+        assert_eq!(outline("foo\n    .bar"), "foo . bar");
+    }
+
+    #[test]
+    fn a_colon_opens_a_block_rather_than_continuing() {
+        assert_eq!(outline("fn a():\n    x"), "fn a ( ) : | >> x <<");
+    }
+
+    #[test]
+    fn a_line_break_inside_a_block_comment_ends_the_statement() {
+        assert_eq!(outline("a /* note\n*/ b"), "a | b");
     }
 
     #[test]
