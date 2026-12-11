@@ -1,12 +1,13 @@
 //! The `nexil` command-line tool.
 //!
-//! Only two commands exist: `version` and `lex`. Everything else in the CLI
-//! design (`run`, `check`, `build`, `fmt`, `lsp`, ...) is specified in
-//! `docs/guide/cli.md` and arrives with the compiler.
+//! Three commands exist: `version`, `lex` and `check`. Everything else in the
+//! CLI design (`run`, `build`, `fmt`, `lsp`, ...) is specified in
+//! `docs/guide/cli.md` and arrives with the rest of the compiler.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use nexil_diag::{render, SourceFile};
 use nexil_lexer::Lexer;
 
 const USAGE: &str = "\
@@ -18,6 +19,7 @@ Usage:
 Commands:
   version            print the version and exit
   lex <file>         tokenise a Kryth source file and report the token count
+  check <file>       lex and parse a file, and report every diagnostic
   help               print this message
 
 The VM, native backends, package manager, formatter and language server are not
@@ -40,6 +42,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         "lex" => lex_command(&args[1..]),
+        "check" => check_command(&args[1..]),
         other => {
             eprintln!("nexil: unknown command `{other}`");
             eprintln!();
@@ -74,4 +77,49 @@ fn lex_command(args: &[String]) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn check_command(args: &[String]) -> ExitCode {
+    let Some(path) = args.first() else {
+        eprintln!("nexil check: expected a file path");
+        return ExitCode::FAILURE;
+    };
+    let path = PathBuf::from(path);
+
+    let source = match std::fs::read_to_string(&path) {
+        Ok(source) => source,
+        Err(error) => {
+            eprintln!("nexil check: cannot read {}: {error}", path.display());
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let file = SourceFile::new(path.display().to_string(), source.clone());
+
+    let tokens = match Lexer::new(&source).tokenize() {
+        Ok(tokens) => tokens,
+        Err(error) => {
+            let diagnostic = nexil_diag::Diagnostic::error(error.message)
+                .at(nexil_diag::Span::empty(error.offset));
+            print!("{}", render(&file, &diagnostic));
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let (program, diagnostics) = nexil_parser::parse(tokens);
+
+    if diagnostics.is_empty() {
+        println!(
+            "{}: {} item(s), no errors",
+            path.display(),
+            program.items.len()
+        );
+        return ExitCode::SUCCESS;
+    }
+
+    for diagnostic in &diagnostics {
+        print!("{}", render(&file, diagnostic));
+    }
+    eprintln!("{}: {} error(s)", path.display(), diagnostics.len());
+    ExitCode::FAILURE
 }

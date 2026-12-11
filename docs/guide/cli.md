@@ -10,7 +10,7 @@ shape; the table marks what is implemented.
 | `nexil new <name>`               | planned     |
 | `nexil init`                     | planned     |
 | `nexil run [file]`               | planned     |
-| `nexil check`                    | planned     |
+| `nexil check`                    | implemented |
 | `nexil test`                     | planned     |
 | `nexil build`                    | planned     |
 | `nexil clean`                    | planned     |
