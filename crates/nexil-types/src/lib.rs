@@ -81,6 +81,9 @@ impl Ty {
 #[derive(Debug, Clone)]
 struct Signature {
     params: Vec<(String, Ty)>,
+    /// How many leading parameters have no default. A call may supply fewer
+    /// arguments than `params.len()`, but never fewer than this.
+    required: usize,
     returns: Ty,
 }
 
@@ -121,6 +124,7 @@ impl<'ast> Checker<'ast> {
 
     fn run(&mut self) {
         self.collect();
+        self.check_constants();
         for item in &self.program.items {
             match &item.kind {
                 ItemKind::Function(function) => self.check_function(function, None),
@@ -212,7 +216,16 @@ impl<'ast> Checker<'ast> {
             Some(ty) => self.resolve_type(ty),
             None => Ty::Unit,
         };
-        Signature { params, returns }
+        let required = function
+            .params
+            .iter()
+            .take_while(|param| param.default.is_none())
+            .count();
+        Signature {
+            params,
+            required,
+            returns,
+        }
     }
 
     fn resolve_type(&self, ty: &Type) -> Ty {
@@ -226,6 +239,30 @@ impl<'ast> Checker<'ast> {
             TypeKind::Reference { inner, .. } => self.resolve_type(inner),
             TypeKind::Tuple(_) | TypeKind::Array { .. } | TypeKind::Function { .. } => Ty::Unknown,
             TypeKind::Unit => Ty::Unit,
+        }
+    }
+
+    /// A constant's initialiser is checked like any other expression, against
+    /// its annotation when it has one.
+    fn check_constants(&mut self) {
+        let items: Vec<_> = self
+            .program
+            .items
+            .iter()
+            .filter_map(|item| match &item.kind {
+                ItemKind::Const(constant) => Some(constant.clone()),
+                _ => None,
+            })
+            .collect();
+
+        for constant in items {
+            self.locals.push(HashMap::new());
+            let found = self.check_expr(&constant.value);
+            if let Some(ty) = &constant.ty {
+                let declared = self.resolve_type(ty);
+                self.expect(constant.value.span, &declared, &found);
+            }
+            self.locals.pop();
         }
     }
 
@@ -273,6 +310,10 @@ impl<'ast> Checker<'ast> {
                 Some(ty) => self.resolve_type(ty),
                 None => Ty::Unknown,
             };
+            if let Some(default) = &param.default {
+                let found = self.check_expr(default);
+                self.expect(default.span, &ty, &found);
+            }
             self.bind(&param.name.name, ty);
         }
 
@@ -432,8 +473,8 @@ impl<'ast> Checker<'ast> {
             }
 
             ExprKind::Match { scrutinee, arms } => {
-                self.check_expr(scrutinee);
-                self.check_match_arms(arms)
+                let scrutinee_ty = self.check_expr(scrutinee);
+                self.check_match_arms(arms, &scrutinee_ty)
             }
 
             ExprKind::For {
@@ -543,7 +584,7 @@ impl<'ast> Checker<'ast> {
                 let name = path.segments[0].name.clone();
                 match self.functions.get(&name).cloned() {
                     Some(signature) => {
-                        self.check_arguments(&signature.params, arguments);
+                        self.check_arguments(&signature, arguments);
                         signature.returns
                     }
                     None => {
@@ -561,7 +602,7 @@ impl<'ast> Checker<'ast> {
                 let key = (path.segments[0].name.clone(), path.segments[1].name.clone());
                 match self.methods.get(&key).cloned() {
                     Some(signature) => {
-                        self.check_arguments(&signature.params, arguments);
+                        self.check_arguments(&signature, arguments);
                         signature.returns
                     }
                     // `std::io::println` and friends: the library is not described.
@@ -575,9 +616,22 @@ impl<'ast> Checker<'ast> {
                 if let Ty::Named(type_name) = &base_ty {
                     let key = (type_name.clone(), name.name.clone());
                     if let Some(signature) = self.methods.get(&key).cloned() {
-                        let params = signature.params.iter().skip(1).cloned().collect::<Vec<_>>();
-                        self.check_arguments(&params, arguments);
+                        let without_receiver = Signature {
+                            params: signature.params.iter().skip(1).cloned().collect(),
+                            required: signature.required.saturating_sub(1),
+                            returns: signature.returns.clone(),
+                        };
+                        self.check_arguments(&without_receiver, arguments);
                         return signature.returns;
+                    }
+                }
+                if let Ty::Named(type_name) = &base_ty {
+                    if self.structs.contains_key(type_name) {
+                        let message = format!(
+                            "`{type_name}` has no method called `{}`",
+                            name.name
+                        );
+                        self.error(name.span, message);
                     }
                 }
                 // A method on a library type, or on something unknown.
@@ -597,46 +651,77 @@ impl<'ast> Checker<'ast> {
         }
     }
 
-    fn check_arguments(&mut self, params: &[(String, Ty)], arguments: &[nexil_ast::Argument]) {
-        if params.len() != arguments.len() {
+    fn check_arguments(&mut self, signature: &Signature, arguments: &[nexil_ast::Argument]) {
+        let params = &signature.params;
+
+        if arguments.len() < signature.required || arguments.len() > params.len() {
             let span = arguments
                 .last()
                 .map(|argument| argument.span)
                 .unwrap_or_default();
-            self.error(
-                span,
+            let message = if signature.required == params.len() {
                 format!(
                     "this call takes {} argument(s), but {} were given",
                     params.len(),
                     arguments.len()
-                ),
-            );
+                )
+            } else {
+                format!(
+                    "this call takes between {} and {} argument(s), but {} were given",
+                    signature.required,
+                    params.len(),
+                    arguments.len()
+                )
+            };
+            self.error(span, message);
         }
+
+        let mut supplied: Vec<Option<usize>> = Vec::new();
 
         for (index, argument) in arguments.iter().enumerate() {
             let found = self.check_expr(&argument.value);
 
-            let expected = match &argument.name {
-                Some(name) => params
-                    .iter()
-                    .find(|(param, _)| param == &name.name)
-                    .map(|(_, ty)| ty.clone()),
-                None => params.get(index).map(|(_, ty)| ty.clone()),
+            let slot = match &argument.name {
+                Some(name) => params.iter().position(|(param, _)| param == &name.name),
+                None => Some(index).filter(|index| *index < params.len()),
             };
 
-            match expected {
-                Some(expected) => self.expect(argument.value.span, &expected, &found),
-                None => {
-                    if argument.name.is_some() && index < params.len() {
-                        let name = argument.name.as_ref().map(|name| name.name.clone());
-                        self.error(
-                            argument.span,
-                            format!(
-                                "there is no parameter called `{}`",
-                                name.unwrap_or_default()
-                            ),
-                        );
+            match slot {
+                Some(slot) => {
+                    if let Some(previous) = supplied.iter().position(|seen| *seen == Some(slot)) {
+                        let name = params[slot].0.clone();
+                        let span = arguments[previous].span;
+                        self.error(span, format!("`{name}` is given more than once"));
                     }
+                    supplied.push(Some(slot));
+                    let expected = params[slot].1.clone();
+                    self.expect(argument.value.span, &expected, &found);
+                }
+                None => {
+                    let name = argument
+                        .name
+                        .as_ref()
+                        .map(|name| name.name.clone())
+                        .unwrap_or_default();
+                    self.error(
+                        argument.span,
+                        format!("there is no parameter called `{name}`"),
+                    );
+                }
+            }
+        }
+
+        // A parameter with no default and no argument is a mistake, but only
+        // report it when the counts already looked plausible: otherwise the
+        // arity error above has said it better.
+        if arguments.len() >= signature.required && arguments.len() <= params.len() {
+            for (index, (name, _)) in params.iter().enumerate().take(signature.required) {
+                if !supplied.contains(&Some(index)) {
+                    let span = arguments
+                        .last()
+                        .map(|argument| argument.span)
+                        .unwrap_or_default();
+                    self.error(span, format!("argument `{name}` is missing"));
                 }
             }
         }
@@ -749,10 +834,13 @@ impl<'ast> Checker<'ast> {
         Ty::Named(name)
     }
 
-    fn check_match_arms(&mut self, arms: &[MatchArm]) -> Ty {
+    fn check_match_arms(&mut self, arms: &[MatchArm], scrutinee: &Ty) -> Ty {
         let mut result: Option<Ty> = None;
         for arm in arms {
             self.locals.push(HashMap::new());
+            // A binding pattern binds the matched value, so the guard and the
+            // body can refer to it.
+            self.bind_pattern(&arm.pattern, scrutinee.clone());
             if let Some(guard) = &arm.guard {
                 let guard_ty = self.check_expr(guard);
                 self.expect(guard.span, &Ty::Bool, &guard_ty);
@@ -959,6 +1047,46 @@ mod tests {
         let source = "fn f(x: Int) -> Int {\n    match x {\n        1 => 1,\n        _ => \"no\",\n    }\n}\n";
         let messages = messages(source);
         assert_eq!(messages, vec!["expected Int, found String"]);
+    }
+
+    #[test]
+    fn a_match_binding_is_visible_in_its_guard_and_body() {
+        let source = "fn f(n: Int) -> Int {\n    match n {\n        value if value > 0 => value,\n        _ => 0,\n    }\n}\n";
+        assert_eq!(messages(source), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_constant_initialiser_is_checked() {
+        let messages = messages("const LIMIT: Int = \"high\"\n");
+        assert_eq!(messages, vec!["expected Int, found String"]);
+    }
+
+    #[test]
+    fn a_default_argument_may_be_omitted() {
+        let source = "fn f(n: Int = 1) -> Int {\n    n\n}\n\nfn main() {\n    let _ = f()\n}\n";
+        assert_eq!(messages(source), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_default_value_must_match_the_parameter() {
+        let messages = messages("fn f(n: Int = \"one\") {\n}\n");
+        assert_eq!(messages, vec!["expected Int, found String"]);
+    }
+
+    #[test]
+    fn a_named_argument_given_twice_is_reported() {
+        let messages = messages(
+            "fn f(a: Int, b: Int) {\n}\n\nfn main() {\n    f(a = 1, a = 2)\n}\n",
+        );
+        assert!(messages.contains(&"`a` is given more than once".to_string()), "{messages:?}");
+        assert!(messages.contains(&"argument `b` is missing".to_string()), "{messages:?}");
+    }
+
+    #[test]
+    fn a_missing_method_on_a_known_type_is_reported() {
+        let source = "struct Player {\n    health: Int,\n}\n\nfn main() {\n    let p = Player { health: 1 }\n    p.heal()\n}\n";
+        let messages = messages(source);
+        assert_eq!(messages, vec!["`Player` has no method called `heal`"]);
     }
 
     #[test]
