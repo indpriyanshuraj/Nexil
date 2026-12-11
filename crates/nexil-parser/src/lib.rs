@@ -23,10 +23,10 @@
 //! reporting the same mistake ten times.
 
 use nexil_ast::{
-    Assign, BinaryOp, Block, ConstDecl, EnumDef, Expr, ExprKind, Field, Function, Ident,
-    ImportDecl, ImplBlock, Item, ItemKind, LetStmt, Literal, MatchArm, Mutability, Param, Path,
-    Pattern, PatternKind, Program, Stmt, StructDef, StructLiteralField, Type, TypeKind, UnaryOp,
-    Variant, Visibility,
+    Assign, BinaryOp, Block, ConstDecl, EnumDef, Expr, ExprKind, Field, Function, Ident, ImplBlock,
+    ImportDecl, Item, ItemKind, LetStmt, Literal, MatchArm, Mutability, Param, Path, Pattern,
+    PatternKind, Program, Stmt, StructDef, StructLiteralField, Type, TypeKind, UnaryOp, Variant,
+    Visibility,
 };
 use nexil_diag::{Diagnostic, Span};
 use nexil_lexer::{Token, TokenKind};
@@ -47,6 +47,15 @@ const NOT_YET: [(&str, &str); 4] = [
     ("async", "async functions"),
     ("mod", "module declarations"),
 ];
+
+/// True when a single-segment pattern name should bind rather than name a
+/// constant. A lower-case name binds; `UpperCamelCase` names a variant.
+fn is_binding_name(name: &str) -> bool {
+    match name.chars().next() {
+        Some(first) => first.is_lowercase() || first == '_',
+        None => false,
+    }
+}
 
 struct Parser {
     tokens: Vec<Token>,
@@ -968,10 +977,9 @@ impl Parser {
             | TokenKind::Str(_)
             | TokenKind::Char(_)
             | TokenKind::Ident(_) => true,
-            TokenKind::Punct(text) => matches!(
-                text.as_str(),
-                "(" | "-" | "!" | "&" | "*" | ".." | "..="
-            ),
+            TokenKind::Punct(text) => {
+                matches!(text.as_str(), "(" | "-" | "!" | "&" | "*" | ".." | "..=")
+            }
             _ => false,
         }
     }
