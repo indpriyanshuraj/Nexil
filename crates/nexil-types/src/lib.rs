@@ -848,18 +848,16 @@ mod tests {
 
     #[test]
     fn a_wrong_argument_count_is_reported() {
-        let messages = messages(
-            "fn f(a: Int) -> Int {\n    a\n}\n\nfn main() {\n    let _ = f(1, 2)\n}\n",
-        );
+        let messages =
+            messages("fn f(a: Int) -> Int {\n    a\n}\n\nfn main() {\n    let _ = f(1, 2)\n}\n");
         assert_eq!(messages.len(), 1);
         assert!(messages[0].contains("takes 1 argument"));
     }
 
     #[test]
     fn a_wrong_argument_type_is_reported() {
-        let messages = messages(
-            "fn f(a: Int) -> Int {\n    a\n}\n\nfn main() {\n    let _ = f(\"text\")\n}\n",
-        );
+        let messages =
+            messages("fn f(a: Int) -> Int {\n    a\n}\n\nfn main() {\n    let _ = f(\"text\")\n}\n");
         assert_eq!(messages, vec!["expected Int, found String"]);
     }
 
