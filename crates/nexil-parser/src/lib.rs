@@ -1049,7 +1049,7 @@ mod tests {
     #[test]
     fn parses_an_import_with_items() {
         assert_eq!(
-            dump("import std.io::{println, read_line}\n"),
+            dump("import std::io::{println, read_line}\n"),
             "(program (import std::io))"
         );
     }
@@ -1101,7 +1101,7 @@ mod tests {
 
     #[test]
     fn parses_the_hello_conformance_case() {
-        let source = "import std.io::{println}\n\nfn main() {\n    println(\"hello\")\n}\n";
+        let source = "import std::io::{println}\n\nfn main() {\n    println(\"hello\")\n}\n";
         let (program, diagnostics) = parse_source(source);
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         assert_eq!(program.items.len(), 2);
