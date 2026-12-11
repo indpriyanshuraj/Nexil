@@ -175,13 +175,19 @@ impl Parser {
                     self.advance();
                     return;
                 }
-                TokenKind::Dedent if depth == 0 => return,
+                TokenKind::Dedent if depth == 0 => {
+                    // Consume it: an unmatched Dedent that is not consumed would
+                    // make the program loop retry the same token forever.
+                    self.advance();
+                    return;
+                }
                 TokenKind::Punct(text) if text == "{" || text == "(" || text == "[" => {
                     depth += 1;
                     self.advance();
                 }
                 TokenKind::Punct(text) if text == "}" || text == ")" || text == "]" => {
                     if depth == 0 {
+                        self.advance();
                         return;
                     }
                     depth -= 1;
@@ -260,7 +266,9 @@ impl Parser {
         }
         if self.eat_punct("(") {
             if self.eat_word("pkg") {
-                let _ = self.eat_punct(")");
+                if !self.eat_punct(")") {
+                    let _ = self.expected("`)` after `pkg`");
+                }
                 return Visibility::Package;
             }
             let _ = self.expected("`pkg`");
@@ -674,31 +682,62 @@ impl Parser {
             if precedence < min_precedence {
                 break;
             }
+            let is_range = matches!(operator, BinaryOp::Range | BinaryOp::RangeInclusive);
             self.advance();
-            let right = self.parse_binary(precedence + 1)?;
-            let span = left.span.merge(right.span);
-            let left_boxed = Box::new(left);
-            left = match operator {
-                BinaryOp::Range | BinaryOp::RangeInclusive => Expr::new(
+
+            if is_range {
+                let start_span = left.span;
+                let left_boxed = Box::new(left);
+                // `start..` with nothing after it is an open-ended range.
+                let end = if self.starts_expression() {
+                    Some(Box::new(self.parse_binary(precedence + 1)?))
+                } else {
+                    None
+                };
+                let span = match &end {
+                    Some(right) => start_span.merge(right.span),
+                    None => start_span,
+                };
+                left = Expr::new(
                     ExprKind::Range {
                         start: Some(left_boxed),
-                        end: Some(Box::new(right)),
+                        end,
                         inclusive: operator == BinaryOp::RangeInclusive,
                     },
                     span,
-                ),
-                other => Expr::new(
-                    ExprKind::Binary {
-                        operator: other,
-                        left: left_boxed,
-                        right: Box::new(right),
-                    },
-                    span,
-                ),
-            };
+                );
+                continue;
+            }
+
+            let right = self.parse_binary(precedence + 1)?;
+            let span = left.span.merge(right.span);
+            left = Expr::new(
+                ExprKind::Binary {
+                    operator,
+                    left: Box::new(left),
+                    right: Box::new(right),
+                },
+                span,
+            );
         }
 
         Some(left)
+    }
+
+    /// True when the next token can begin an expression.
+    fn starts_expression(&self) -> bool {
+        match self.peek() {
+            TokenKind::Int(_)
+            | TokenKind::Float(_)
+            | TokenKind::Str(_)
+            | TokenKind::Char(_)
+            | TokenKind::Ident(_) => true,
+            TokenKind::Punct(text) => matches!(
+                text.as_str(),
+                "(" | "{" | "-" | "!" | "&" | "*" | ".." | "..="
+            ),
+            _ => false,
+        }
     }
 
     /// The precedence table from `docs/spec/grammar.md`, highest level last.
@@ -893,6 +932,23 @@ impl Parser {
                 }
                 let path = self.parse_path()?;
                 Some(Expr::new(ExprKind::Path(path), self.span_from(start)))
+            }
+            TokenKind::Punct(text) if text == ".." || text == "..=" => {
+                let inclusive = text == "..=";
+                self.advance();
+                let end = if self.starts_expression() {
+                    Some(Box::new(self.parse_binary(6)?))
+                } else {
+                    None
+                };
+                Some(Expr::new(
+                    ExprKind::Range {
+                        start: None,
+                        end,
+                        inclusive,
+                    },
+                    self.span_from(start),
+                ))
             }
             TokenKind::Punct(text) if text == "(" => {
                 self.advance();
@@ -1097,6 +1153,38 @@ mod tests {
         let (_, diagnostics) = parse_source("struct Player {\n}\n");
         assert_eq!(diagnostics.len(), 1);
         assert!(diagnostics[0].message.contains("not parsed yet"));
+    }
+
+    #[test]
+    fn parses_a_selective_import() {
+        assert_eq!(
+            dump("import a::b::{c, d}\n"),
+            "(program (import a::b))"
+        );
+    }
+
+    #[test]
+    fn parses_ranges_with_omitted_bounds() {
+        assert_eq!(
+            dump("fn main() {\n    ..10\n}\n"),
+            "(program (fn main (block (range _ 10))))"
+        );
+        assert_eq!(
+            dump("fn main() {\n    0..\n}\n"),
+            "(program (fn main (block (range 0 _))))"
+        );
+    }
+
+    #[test]
+    fn an_unmatched_closing_brace_does_not_hang() {
+        let (_, diagnostics) = parse_source("}\nfn main() {\n}\n");
+        assert!(!diagnostics.is_empty());
+    }
+
+    #[test]
+    fn package_visibility_requires_its_closing_parenthesis() {
+        let (_, diagnostics) = parse_source("pub(pkg fn helper() {\n}\n");
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
     }
 
     #[test]

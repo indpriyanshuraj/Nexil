@@ -110,9 +110,9 @@ const TAB_WIDTH: usize = 4;
 
 /// Operators after which a line break continues the expression rather than
 /// ending the statement. `:` is deliberately absent: it opens a block.
-const CONTINUATION: [&str; 18] = [
+const CONTINUATION: [&str; 20] = [
     "+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "=", "->", "=>", "::",
-    ",",
+    ",", "(", "[",
 ];
 
 fn decode_escape(escaped: char) -> char {
@@ -177,16 +177,16 @@ impl<'src> Lexer<'src> {
                 None => break,
                 Some('\n') => {
                     self.pos += 1;
-                    // Inside parentheses and brackets a newline is whitespace.
-                    // Inside braces it ends a statement, and it never opens a
-                    // block, because braces already delimit one.
-                    let continues = self.depth > 0
-                        || continues_expression(&tokens)
+                    let continues = continues_expression(&tokens)
                         || self.next_line_starts_with_continuation();
-                    if !continues {
+                    // A brace block separates statements by newline even when the
+                    // block sits inside a call. Outside braces, a newline only
+                    // matters at bracket depth zero.
+                    let significant = self.depth == 0 || self.braces > 0;
+                    if significant && !continues {
                         push_newline(&mut tokens, self.byte_offset());
                     }
-                    at_line_start = !continues && self.braces == 0;
+                    at_line_start = !continues && self.braces == 0 && self.depth == 0;
                 }
                 Some(_) => {
                     let start = self.byte_offset();
@@ -366,13 +366,17 @@ impl<'src> Lexer<'src> {
     }
 
     /// True when the next line starts with something that continues the
-    /// previous expression rather than beginning a new statement.
+    /// previous expression rather than beginning a new statement: a method call,
+    /// a `?`, or a closing delimiter on its own line.
     fn next_line_starts_with_continuation(&self) -> bool {
         let mut ahead = 0;
         while matches!(self.peek(ahead), Some(' ') | Some('\t')) {
             ahead += 1;
         }
-        matches!(self.peek(ahead), Some('.') | Some('?'))
+        matches!(
+            self.peek(ahead),
+            Some('.') | Some('?') | Some(')') | Some(']') | Some('}')
+        )
     }
 
     /// Skips a `/* ... */` comment. Kryth block comments nest.
@@ -825,14 +829,14 @@ mod tests {
 
     #[test]
     fn brace_blocks_suspend_the_off_side_rule_but_not_newlines() {
-        assert_eq!(outline("fn main() {\n    x\n}"), "fn main ( ) { | x | }");
+        assert_eq!(outline("fn main() {\n    x\n}"), "fn main ( ) { | x }");
     }
 
     #[test]
     fn statements_inside_braces_are_separated_by_newlines() {
         assert_eq!(
             outline("fn main() {\n    let x = 1\n    x\n}"),
-            "fn main ( ) { | let x = 1 | x | }"
+            "fn main ( ) { | let x = 1 | x }"
         );
     }
 
@@ -929,6 +933,22 @@ mod tests {
     #[test]
     fn a_line_break_inside_a_block_comment_ends_the_statement() {
         assert_eq!(outline("a /* note\n*/ b"), "a | b");
+    }
+
+    #[test]
+    fn a_block_nested_in_a_call_still_separates_statements() {
+        assert_eq!(
+            outline("consume({ let x = 1\n x })"),
+            "consume ( { let x = 1 | x } )"
+        );
+    }
+
+    #[test]
+    fn a_multiline_call_inside_a_block_stays_one_statement() {
+        assert_eq!(
+            outline("fn f() {\n    foo(\n        1,\n        2\n    )\n}"),
+            "fn f ( ) { | foo ( 1 , 2 ) }"
+        );
     }
 
     #[test]
