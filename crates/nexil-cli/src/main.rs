@@ -109,7 +109,11 @@ fn check_command(args: &[String]) -> ExitCode {
     let (program, diagnostics) = nexil_parser::parse(tokens);
 
     if diagnostics.is_empty() {
-        println!("{}: {} item(s), no errors", path.display(), program.items.len());
+        println!(
+            "{}: {} item(s), no errors",
+            path.display(),
+            program.items.len()
+        );
         return ExitCode::SUCCESS;
     }
 

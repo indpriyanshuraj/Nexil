@@ -156,8 +156,7 @@ impl Parser {
     // --------------------------------------------------------------- errors
 
     fn error_at(&mut self, span: Span, message: impl Into<String>) {
-        self.diagnostics
-            .push(Diagnostic::error(message).at(span));
+        self.diagnostics.push(Diagnostic::error(message).at(span));
     }
 
     fn expected(&mut self, what: &str) -> Option<()> {
@@ -211,7 +210,10 @@ impl Parser {
     fn parse_item(&mut self) -> Option<Item> {
         let start = self.current_start();
         if let TokenKind::Ident(word) = self.peek().clone() {
-            if let Some((_, what)) = NOT_YET.iter().find(|(keyword, _)| *keyword == word.as_str()) {
+            if let Some((_, what)) = NOT_YET
+                .iter()
+                .find(|(keyword, _)| *keyword == word.as_str())
+            {
                 let message = format!("{what} are not parsed yet");
                 self.error_at(Span::new(start, start + word.len()), message);
                 return None;
@@ -666,10 +668,7 @@ impl Parser {
     fn parse_binary(&mut self, min_precedence: u8) -> Option<Expr> {
         let mut left = self.parse_unary()?;
 
-        loop {
-            let Some((operator, precedence)) = self.binary_operator() else {
-                break;
-            };
+        while let Some((operator, precedence)) = self.binary_operator() {
             if precedence < min_precedence {
                 break;
             }
@@ -772,7 +771,9 @@ impl Parser {
             if self.check_punct("(") {
                 self.advance();
                 let arguments = self.parse_arguments()?;
-                let span = expression.span.merge(Span::new(self.last_end, self.last_end));
+                let span = expression
+                    .span
+                    .merge(Span::new(self.last_end, self.last_end));
                 expression = Expr::new(
                     ExprKind::Call {
                         callee: Box::new(expression),
@@ -802,7 +803,9 @@ impl Parser {
                     self.expected("`]`")?;
                     return None;
                 }
-                let span = expression.span.merge(Span::new(self.last_end, self.last_end));
+                let span = expression
+                    .span
+                    .merge(Span::new(self.last_end, self.last_end));
                 expression = Expr::new(
                     ExprKind::Index {
                         base: Box::new(expression),
@@ -987,12 +990,18 @@ mod tests {
 
     #[test]
     fn respects_operator_precedence() {
-        assert_eq!(dump("fn main() {\n    1 + 2 * 3\n}\n"),
-            "(program (fn main (block (+ 1 (* 2 3)))))");
-        assert_eq!(dump("fn main() {\n    (1 + 2) * 3\n}\n"),
-            "(program (fn main (block (* (+ 1 2) 3))))");
-        assert_eq!(dump("fn main() {\n    a || b && c\n}\n"),
-            "(program (fn main (block (|| a (&& b c)))))");
+        assert_eq!(
+            dump("fn main() {\n    1 + 2 * 3\n}\n"),
+            "(program (fn main (block (+ 1 (* 2 3)))))"
+        );
+        assert_eq!(
+            dump("fn main() {\n    (1 + 2) * 3\n}\n"),
+            "(program (fn main (block (* (+ 1 2) 3))))"
+        );
+        assert_eq!(
+            dump("fn main() {\n    a || b && c\n}\n"),
+            "(program (fn main (block (|| a (&& b c)))))"
+        );
     }
 
     #[test]
