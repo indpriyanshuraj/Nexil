@@ -16,6 +16,7 @@ While the project is pre-1.0, the minor version may break compatibility.
 
 ### Changed
 
+- The landing-page summary no longer describes the parser as unimplemented.
 - `AGENT.md` presents the commit trailer block as an example of this
   repository's identity rather than a rule, so a fork substitutes its own.
 - CI runs the test suite on Linux only for now; macOS and Windows return once
