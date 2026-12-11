@@ -3,11 +3,22 @@
 version = 4
 
 [[package]]
+name = "nexil-ast"
+version = "0.1.0"
+dependencies = [
+ "nexil-diag",
+]
+
+[[package]]
 name = "nexil-cli"
 version = "0.1.0"
 dependencies = [
  "nexil-lexer",
 ]
+
+[[package]]
+name = "nexil-diag"
+version = "0.1.0"
 
 [[package]]
 name = "nexil-lexer"

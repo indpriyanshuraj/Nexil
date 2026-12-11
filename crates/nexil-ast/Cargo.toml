@@ -1,0 +1,12 @@
+[package]
+name = "nexil-ast"
+description = "Syntax tree for the Kryth programming language."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+nexil-diag.workspace = true
