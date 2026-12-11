@@ -6,14 +6,22 @@ Implemented in `crates/nexil-lexer`. It produces tokens with byte spans and one
 typed error, and it does **not** classify keywords: every word is an identifier
 and the parser decides, because the keyword set is a grammar concern.
 
+Done:
+
+- `INDENT`/`DEDENT` emission for indentation blocks, with the off-side rule
+  suspended inside `(`, `[` and `{`. A tab advances to the next multiple of
+  four columns, mixed tabs and spaces on one line is an error, and a dedent that
+  matches no open block is an error rather than a guess.
+- `NEWLINE` tokens outside brackets only, never two in a row.
+- Raw strings (`r"..."`), character literals, nested block comments, float
+  exponents.
+
 Outstanding work:
 
-- `INDENT`/`DEDENT` emission for indentation blocks. The rule: inside `(`,
-  `[` and `{` the off-side rule is suspended; a tab advances to the next
-  multiple of four columns; mixed tabs and spaces on one line is an error.
-- Raw strings, character literals, nested block comments, Unicode escapes.
-- Float exponents.
+- Unicode escapes (`\u{1F600}`) and `r#"..."#` raw strings.
 - Interning, once profiling says it matters.
+- Columns count bytes today; a terminal column is a later concern than a
+  correct location.
 
 ## Parser
 
