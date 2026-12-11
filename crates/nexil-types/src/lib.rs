@@ -299,16 +299,14 @@ impl<'ast> Checker<'ast> {
         };
 
         self.locals.push(HashMap::new());
-        if let Some(target) = receiver {
-            self.locals
-                .get_mut(0)
-                .expect("just pushed")
-                .insert("self".to_string(), Ty::Named(target.to_string()));
-        }
+        let receiver_ty = receiver.map(|target| Ty::Named(target.to_string()));
+
         for param in &function.params {
             let ty = match &param.ty {
                 Some(ty) => self.resolve_type(ty),
-                None => Ty::Unknown,
+                // A receiver's type is the impl target, and nothing else has an
+                // unannotated parameter.
+                None => receiver_ty.clone().unwrap_or(Ty::Unknown),
             };
             if let Some(default) = &param.default {
                 let found = self.check_expr(default);
@@ -1084,6 +1082,20 @@ mod tests {
         let source = "struct Player {\n    health: Int,\n}\n\nfn main() {\n    let p = Player { health: 1 }\n    p.heal()\n}\n";
         let messages = messages(source);
         assert_eq!(messages, vec!["`Player` has no method called `heal`"]);
+    }
+
+    #[test]
+    fn an_associated_function_cannot_see_self() {
+        let source = "struct Player {\n    health: Int,\n}\n\nimpl Player {\n    fn new() -> Int {\n        self.health\n    }\n}\n";
+        let messages = messages(source);
+        assert_eq!(messages, vec!["unknown name `self`"]);
+    }
+
+    #[test]
+    fn a_receiver_keeps_the_impl_target_type() {
+        let source = "struct Player {\n    health: Int,\n}\n\nimpl Player {\n    fn heal(&mut self) {\n        self.missing\n    }\n}\n";
+        let messages = messages(source);
+        assert_eq!(messages, vec!["`Player` has no field called `missing`"]);
     }
 
     #[test]
