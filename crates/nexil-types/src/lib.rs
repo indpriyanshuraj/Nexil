@@ -627,10 +627,7 @@ impl<'ast> Checker<'ast> {
                 }
                 if let Ty::Named(type_name) = &base_ty {
                     if self.structs.contains_key(type_name) {
-                        let message = format!(
-                            "`{type_name}` has no method called `{}`",
-                            name.name
-                        );
+                        let message = format!("`{type_name}` has no method called `{}`", name.name);
                         self.error(name.span, message);
                     }
                 }
@@ -698,15 +695,10 @@ impl<'ast> Checker<'ast> {
                     self.expect(argument.value.span, &expected, &found);
                 }
                 None => {
-                    let name = argument
-                        .name
-                        .as_ref()
-                        .map(|name| name.name.clone())
-                        .unwrap_or_default();
-                    self.error(
-                        argument.span,
-                        format!("there is no parameter called `{name}`"),
-                    );
+                    if let Some(name) = &argument.name {
+                        let message = format!("there is no parameter called `{}`", name.name);
+                        self.error(argument.span, message);
+                    }
                 }
             }
         }
@@ -1075,11 +1067,16 @@ mod tests {
 
     #[test]
     fn a_named_argument_given_twice_is_reported() {
-        let messages = messages(
-            "fn f(a: Int, b: Int) {\n}\n\nfn main() {\n    f(a = 1, a = 2)\n}\n",
+        let messages =
+            messages("fn f(a: Int, b: Int) {\n}\n\nfn main() {\n    f(a = 1, a = 2)\n}\n");
+        assert!(
+            messages.contains(&"`a` is given more than once".to_string()),
+            "{messages:?}"
         );
-        assert!(messages.contains(&"`a` is given more than once".to_string()), "{messages:?}");
-        assert!(messages.contains(&"argument `b` is missing".to_string()), "{messages:?}");
+        assert!(
+            messages.contains(&"argument `b` is missing".to_string()),
+            "{messages:?}"
+        );
     }
 
     #[test]
