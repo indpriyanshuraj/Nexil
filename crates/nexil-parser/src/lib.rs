@@ -923,7 +923,8 @@ impl Parser {
                 Some(Box::new(self.parse_if(nested_start)?))
             } else {
                 let block = self.parse_block()?;
-                Some(Box::new(Expr::new(ExprKind::Block(block), block.span)))
+                let span = block.span;
+                Some(Box::new(Expr::new(ExprKind::Block(block), span)))
             }
         } else {
             None
