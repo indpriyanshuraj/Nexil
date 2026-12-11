@@ -286,7 +286,9 @@ impl Parser {
     fn parse_path(&mut self) -> Option<Path> {
         let start = self.current_start();
         let mut segments = vec![self.parse_ident("a name")?];
-        while self.check_punct("::") {
+        // `::` also introduces an import list, as in `std.io::{println}`. Only
+        // take it as a path separator when a name follows.
+        while self.check_punct("::") && matches!(self.peek_at(1), TokenKind::Ident(_)) {
             self.advance();
             segments.push(self.parse_ident("a name after `::`")?);
         }
