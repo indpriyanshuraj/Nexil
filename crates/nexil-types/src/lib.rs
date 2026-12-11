@@ -218,8 +218,9 @@ impl<'ast> Checker<'ast> {
     fn resolve_type(&self, ty: &Type) -> Ty {
         match &ty.kind {
             TypeKind::Path(path, _) => match path.segments.last() {
-                Some(segment) => primitive(&segment.name)
-                    .unwrap_or_else(|| Ty::Named(segment.name.clone())),
+                Some(segment) => {
+                    primitive(&segment.name).unwrap_or_else(|| Ty::Named(segment.name.clone()))
+                }
                 None => Ty::Unknown,
             },
             TypeKind::Reference { inner, .. } => self.resolve_type(inner),
@@ -476,6 +477,23 @@ impl<'ast> Checker<'ast> {
                 Ty::Unknown
             }
 
+            // `try`/`catch` is in the grammar; the parser does not produce it
+            // yet, so the checker only walks it.
+            ExprKind::Try {
+                body,
+                binding,
+                handler,
+            } => {
+                self.check_block(body);
+                self.locals.push(HashMap::new());
+                if let Some(name) = binding {
+                    self.bind(&name.name, Ty::Unknown);
+                }
+                self.check_block(handler);
+                self.locals.pop();
+                Ty::Unknown
+            }
+
             ExprKind::StructLiteral { path, fields } => {
                 self.check_struct_literal(path, fields, expression.span)
             }
@@ -519,12 +537,7 @@ impl<'ast> Checker<'ast> {
         Ty::Unknown
     }
 
-    fn check_call(
-        &mut self,
-        callee: &Expr,
-        arguments: &[nexil_ast::Argument],
-        span: Span,
-    ) -> Ty {
+    fn check_call(&mut self, callee: &Expr, arguments: &[nexil_ast::Argument], span: Span) -> Ty {
         match &callee.kind {
             ExprKind::Path(path) if path.segments.len() == 1 => {
                 let name = path.segments[0].name.clone();
@@ -545,10 +558,7 @@ impl<'ast> Checker<'ast> {
 
             // `Type::method(...)`: an associated function.
             ExprKind::Path(path) if path.segments.len() == 2 => {
-                let key = (
-                    path.segments[0].name.clone(),
-                    path.segments[1].name.clone(),
-                );
+                let key = (path.segments[0].name.clone(), path.segments[1].name.clone());
                 match self.methods.get(&key).cloned() {
                     Some(signature) => {
                         self.check_arguments(&signature.params, arguments);
@@ -565,12 +575,8 @@ impl<'ast> Checker<'ast> {
                 if let Ty::Named(type_name) = &base_ty {
                     let key = (type_name.clone(), name.name.clone());
                     if let Some(signature) = self.methods.get(&key).cloned() {
-                        let params = signature
-                            .params
-                            .iter()
-                            .skip(1)
-                            .cloned()
-                            .collect::<Vec<_>>();
+                        let params =
+                            signature.params.iter().skip(1).cloned().collect::<Vec<_>>();
                         self.check_arguments(&params, arguments);
                         return signature.returns;
                     }
