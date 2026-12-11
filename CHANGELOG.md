@@ -29,6 +29,10 @@ While the project is pre-1.0, the minor version may break compatibility.
 - `nexil-ast`: the syntax tree for items, statements, expressions, types and
   patterns, with a span on every node and an S-expression dump for tests and
   for the future `nexil inspect --ast`.
+- Parser: `struct`, `enum` and `impl` items; `match` with guards and variant
+  patterns; `for`, `while` and `loop` with `break` and `continue`; the `?`
+  operator; struct literals; tuple, literal and range patterns.
+- `nexil-ast`: nodes for loops, `break`, `continue`, `?` and struct literals.
 - `nexil-parser`: recursive descent with precedence climbing for expressions,
   statements and the `fn`/`import`/`const` items; statement-level error recovery;
   unimplemented constructs named in the diagnostic instead of guessed at.

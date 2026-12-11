@@ -128,8 +128,9 @@ pub struct Function {
 pub struct Param {
     /// The binding name.
     pub name: Ident,
-    /// The declared type.
-    pub ty: Type,
+    /// The declared type. Absent for a method receiver, whose type comes from
+    /// the `impl` target.
+    pub ty: Option<Type>,
     /// The default value from `name: T = expr`.
     pub default: Option<Expr>,
     /// `&T` is `Some(Shared)`, `&mut T` is `Some(Mutable)`, a by-value
@@ -413,8 +414,53 @@ pub enum ExprKind {
         /// The handler block.
         handler: Block,
     },
+    /// `for pattern in iterable { .. }`
+    For {
+        /// What each item is bound to.
+        pattern: Pattern,
+        /// What is being iterated.
+        iterable: Box<Expr>,
+        /// The loop body.
+        body: Block,
+    },
+    /// `while condition { .. }`
+    While {
+        /// The condition.
+        condition: Box<Expr>,
+        /// The loop body.
+        body: Block,
+    },
+    /// `loop { .. }`
+    Loop {
+        /// The loop body.
+        body: Block,
+    },
+    /// `break` or `break value`
+    Break(Option<Box<Expr>>),
+    /// `continue`
+    Continue,
+    /// `expr?`: propagate an error or an absent value.
+    Propagate(Box<Expr>),
+    /// `Path { field: value }`
+    StructLiteral {
+        /// The type being constructed.
+        path: Path,
+        /// The fields, in source order.
+        fields: Vec<StructLiteralField>,
+    },
     /// A nested block used as a value.
     Block(Block),
+}
+
+/// One `field: value` in a struct literal.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StructLiteralField {
+    /// The field name.
+    pub name: Ident,
+    /// The value.
+    pub value: Expr,
+    /// The whole field.
+    pub span: Span,
 }
 
 /// One argument at a call site.
@@ -705,7 +751,10 @@ fn dump_function(out: &mut String, function: &Function) {
         out.push_str(" (params");
         for param in &function.params {
             let _ = write!(out, " ({} ", param.name.name);
-            dump_type(out, &param.ty);
+            match &param.ty {
+                Some(ty) => dump_type(out, ty),
+                None => out.push('_'),
+            }
             out.push(')');
         }
         out.push(')');
@@ -856,8 +905,16 @@ fn dump_expr(out: &mut String, expression: &Expr) {
             out.push_str("(match ");
             dump_expr(out, scrutinee);
             for arm in arms {
+                // Three elements always: pattern, guard, body. An arm without a
+                // guard prints `_`, so a guarded arm cannot be mistaken for an
+                // unguarded one.
                 out.push_str(" (arm ");
                 dump_pattern(out, &arm.pattern);
+                out.push(' ');
+                match &arm.guard {
+                    Some(guard) => dump_expr(out, guard),
+                    None => out.push('_'),
+                }
                 out.push(' ');
                 dump_expr(out, &arm.body);
                 out.push(')');
@@ -878,6 +935,55 @@ fn dump_expr(out: &mut String, expression: &Expr) {
             }
             out.push(' ');
             dump_block(out, handler);
+            out.push(')');
+        }
+        ExprKind::For {
+            pattern,
+            iterable,
+            body,
+        } => {
+            out.push_str("(for ");
+            dump_pattern(out, pattern);
+            out.push(' ');
+            dump_expr(out, iterable);
+            out.push(' ');
+            dump_block(out, body);
+            out.push(')');
+        }
+        ExprKind::While { condition, body } => {
+            out.push_str("(while ");
+            dump_expr(out, condition);
+            out.push(' ');
+            dump_block(out, body);
+            out.push(')');
+        }
+        ExprKind::Loop { body } => {
+            out.push_str("(loop ");
+            dump_block(out, body);
+            out.push(')');
+        }
+        ExprKind::Break(value) => {
+            out.push_str("(break");
+            if let Some(value) = value {
+                out.push(' ');
+                dump_expr(out, value);
+            }
+            out.push(')');
+        }
+        ExprKind::Continue => out.push_str("(continue)"),
+        ExprKind::Propagate(inner) => {
+            out.push_str("(? ");
+            dump_expr(out, inner);
+            out.push(')');
+        }
+        ExprKind::StructLiteral { path, fields } => {
+            out.push_str("(struct-literal ");
+            out.push_str(&path.as_string());
+            for field in fields {
+                let _ = write!(out, " ({} ", field.name.name);
+                dump_expr(out, &field.value);
+                out.push(')');
+            }
             out.push(')');
         }
         ExprKind::Block(block) => dump_block(out, block),
@@ -1048,14 +1154,14 @@ mod tests {
             params: vec![
                 Param {
                     name: ident("a", 7),
-                    ty: ty("Int", 10),
+                    ty: Some(ty("Int", 10)),
                     default: None,
                     reference: None,
                     span: Span::new(7, 13),
                 },
                 Param {
                     name: ident("b", 15),
-                    ty: ty("Int", 18),
+                    ty: Some(ty("Int", 18)),
                     default: None,
                     reference: None,
                     span: Span::new(15, 21),
@@ -1200,7 +1306,7 @@ mod tests {
 
         assert_eq!(
             program.dump(),
-            "(program (fn label (block (match score (arm (90..=100) \"A\")))))"
+            "(program (fn label (block (match score (arm (90..=100) _ \"A\")))))"
         );
     }
 }

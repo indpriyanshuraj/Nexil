@@ -23,9 +23,10 @@
 //! reporting the same mistake ten times.
 
 use nexil_ast::{
-    Assign, BinaryOp, Block, ConstDecl, Expr, ExprKind, Function, Ident, ImportDecl, Item,
-    ItemKind, LetStmt, Mutability, Param, Path, Pattern, PatternKind, Program, Stmt, Type,
-    TypeKind, UnaryOp, Visibility,
+    Assign, BinaryOp, Block, ConstDecl, EnumDef, Expr, ExprKind, Field, Function, Ident, ImplBlock,
+    ImportDecl, Item, ItemKind, LetStmt, Literal, MatchArm, Mutability, Param, Path, Pattern,
+    PatternKind, Program, Stmt, StructDef, StructLiteralField, Type, TypeKind, UnaryOp, Variant,
+    Visibility,
 };
 use nexil_diag::{Diagnostic, Span};
 use nexil_lexer::{Token, TokenKind};
@@ -40,20 +41,27 @@ pub fn parse(tokens: Vec<Token>) -> (Program, Vec<Diagnostic>) {
 }
 
 /// Words that are part of the language but not parsed yet.
-const NOT_YET: [(&str, &str); 9] = [
-    ("struct", "struct declarations"),
-    ("enum", "enum declarations"),
-    ("impl", "impl blocks"),
+const NOT_YET: [(&str, &str); 4] = [
     ("trait", "trait declarations"),
-    ("match", "match expressions"),
     ("try", "try/catch expressions"),
     ("async", "async functions"),
-    ("loop", "loop expressions"),
     ("mod", "module declarations"),
 ];
 
+/// True when a single-segment pattern name should bind rather than name a
+/// constant. A lower-case name binds; `UpperCamelCase` names a variant.
+fn is_binding_name(name: &str) -> bool {
+    match name.chars().next() {
+        Some(first) => first.is_lowercase() || first == '_',
+        None => false,
+    }
+}
+
 struct Parser {
     tokens: Vec<Token>,
+    /// True while parsing a condition or a loop subject, where `{` opens the
+    /// block rather than a struct literal.
+    restrict_struct: bool,
     pos: usize,
     diagnostics: Vec<Diagnostic>,
     last_end: usize,
@@ -63,6 +71,7 @@ impl Parser {
     fn new(tokens: Vec<Token>) -> Self {
         Self {
             tokens,
+            restrict_struct: false,
             pos: 0,
             diagnostics: Vec::new(),
             last_end: 0,
@@ -246,6 +255,33 @@ impl Parser {
                 span: self.span_from(start),
             });
         }
+        if self.eat_word("struct") {
+            let definition = self.parse_struct(start)?;
+            return Some(Item {
+                attributes: Vec::new(),
+                visibility,
+                kind: ItemKind::Struct(definition),
+                span: self.span_from(start),
+            });
+        }
+        if self.eat_word("enum") {
+            let definition = self.parse_enum(start)?;
+            return Some(Item {
+                attributes: Vec::new(),
+                visibility,
+                kind: ItemKind::Enum(definition),
+                span: self.span_from(start),
+            });
+        }
+        if self.eat_word("impl") {
+            let block = self.parse_impl(start)?;
+            return Some(Item {
+                attributes: Vec::new(),
+                visibility,
+                kind: ItemKind::Impl(block),
+                span: self.span_from(start),
+            });
+        }
         if self.eat_word("const") {
             let constant = self.parse_const(start)?;
             return Some(Item {
@@ -256,7 +292,7 @@ impl Parser {
             });
         }
 
-        self.expected("an item: `fn`, `import` or `const`")?;
+        self.expected("an item: `fn`, `struct`, `enum`, `impl`, `import` or `const`")?;
         None
     }
 
@@ -375,11 +411,17 @@ impl Parser {
                 None
             };
             let name = self.parse_ident("a parameter name")?;
-            if !self.eat_punct(":") {
-                self.expected("`:` after the parameter name")?;
-                return None;
-            }
-            let ty = self.parse_type()?;
+            // `self`, `&self` and `&mut self` are receivers: the type comes from
+            // the impl target, so no annotation is written.
+            let ty = if name.name == "self" && !self.check_punct(":") {
+                None
+            } else {
+                if !self.eat_punct(":") {
+                    self.expected("`:` after the parameter name")?;
+                    return None;
+                }
+                Some(self.parse_type()?)
+            };
             let default = if self.eat_punct("=") {
                 Some(self.parse_expression()?)
             } else {
@@ -401,6 +443,132 @@ impl Parser {
             return None;
         }
         Some(params)
+    }
+
+    fn parse_struct(&mut self, start: usize) -> Option<StructDef> {
+        let name = self.parse_ident("a struct name")?;
+        let generics = self.parse_generic_names()?;
+        if !self.eat_punct("{") {
+            self.expected("`{` after the struct name")?;
+            return None;
+        }
+        let mut fields = Vec::new();
+        loop {
+            self.skip_newlines();
+            if self.check_punct("}") {
+                break;
+            }
+            let field_start = self.current_start();
+            let field_name = self.parse_ident("a field name")?;
+            if !self.eat_punct(":") {
+                self.expected("`:` after the field name")?;
+                return None;
+            }
+            let ty = self.parse_type()?;
+            fields.push(Field {
+                name: field_name,
+                ty,
+                span: self.span_from(field_start),
+            });
+            let _ = self.eat_punct(",");
+        }
+        if !self.eat_punct("}") {
+            self.expected("`}`")?;
+            return None;
+        }
+        Some(StructDef {
+            name,
+            generics,
+            fields,
+            span: self.span_from(start),
+        })
+    }
+
+    fn parse_enum(&mut self, start: usize) -> Option<EnumDef> {
+        let name = self.parse_ident("an enum name")?;
+        let generics = self.parse_generic_names()?;
+        if !self.eat_punct("{") {
+            self.expected("`{` after the enum name")?;
+            return None;
+        }
+        let mut variants = Vec::new();
+        loop {
+            self.skip_newlines();
+            if self.check_punct("}") {
+                break;
+            }
+            let variant_start = self.current_start();
+            let variant_name = self.parse_ident("a variant name")?;
+            let mut payload = Vec::new();
+            if self.eat_punct("(") {
+                while !self.check_punct(")") {
+                    payload.push(self.parse_type()?);
+                    if !self.eat_punct(",") {
+                        break;
+                    }
+                }
+                if !self.eat_punct(")") {
+                    self.expected("`)`")?;
+                    return None;
+                }
+            }
+            variants.push(Variant {
+                name: variant_name,
+                payload,
+                span: self.span_from(variant_start),
+            });
+            let _ = self.eat_punct(",");
+        }
+        if !self.eat_punct("}") {
+            self.expected("`}`")?;
+            return None;
+        }
+        Some(EnumDef {
+            name,
+            generics,
+            variants,
+            span: self.span_from(start),
+        })
+    }
+
+    fn parse_impl(&mut self, start: usize) -> Option<ImplBlock> {
+        let generics = self.parse_generic_names()?;
+        let target = self.parse_type()?;
+        // The grammar writes `impl Type : Trait`, not Rust's `impl Trait for Type`.
+        let trait_path = if self.eat_punct(":") {
+            Some(self.parse_path()?)
+        } else {
+            None
+        };
+        if !self.eat_punct("{") {
+            self.expected("`{` after the impl target")?;
+            return None;
+        }
+        let mut items = Vec::new();
+        loop {
+            self.skip_newlines();
+            if self.check_punct("}") {
+                break;
+            }
+            let item_start = self.current_start();
+            let _ = self.parse_visibility();
+            if !self.eat_word("fn") {
+                self.expected("a function inside the impl block")?;
+                return None;
+            }
+            items.push(self.parse_function(item_start)?);
+        }
+        if !self.eat_punct("}") {
+            self.expected("`}`")?;
+            return None;
+        }
+        Some(ImplBlock {
+            generics,
+            target,
+            trait_path,
+            items,
+            span: self.span_from(start),
+        })
     }
 
     fn parse_import(&mut self, start: usize) -> Option<ImportDecl> {
@@ -659,20 +827,116 @@ impl Parser {
 
     fn parse_pattern(&mut self) -> Option<Pattern> {
         let start = self.current_start();
+
         if self.eat_word("_") {
             return Some(Pattern::new(PatternKind::Wildcard, self.span_from(start)));
         }
-        let name = self.parse_ident("a binding name")?;
-        Some(Pattern::new(
-            PatternKind::Binding(name),
-            self.span_from(start),
-        ))
+
+        if self.check_punct("(") {
+            self.advance();
+            let mut elements = Vec::new();
+            while !self.check_punct(")") {
+                elements.push(self.parse_pattern()?);
+                if !self.eat_punct(",") {
+                    break;
+                }
+            }
+            if !self.eat_punct(")") {
+                self.expected("`)`")?;
+                return None;
+            }
+            return Some(Pattern::new(
+                PatternKind::Tuple(elements),
+                self.span_from(start),
+            ));
+        }
+
+        if let Some(literal) = self.try_literal() {
+            if self.check_punct("..") || self.check_punct("..=") {
+                let inclusive = self.eat_punct("..=");
+                if !inclusive {
+                    let _ = self.eat_punct("..");
+                }
+                let Some(end) = self.try_literal() else {
+                    self.expected("a literal after the range operator")?;
+                    return None;
+                };
+                return Some(Pattern::new(
+                    PatternKind::Range {
+                        start: literal,
+                        end,
+                        inclusive,
+                    },
+                    self.span_from(start),
+                ));
+            }
+            return Some(Pattern::new(
+                PatternKind::Literal(literal),
+                self.span_from(start),
+            ));
+        }
+
+        let path = self.parse_path()?;
+
+        if self.check_punct("(") {
+            self.advance();
+            let mut payload = Vec::new();
+            while !self.check_punct(")") {
+                payload.push(self.parse_pattern()?);
+                if !self.eat_punct(",") {
+                    break;
+                }
+            }
+            if !self.eat_punct(")") {
+                self.expected("`)`")?;
+                return None;
+            }
+            return Some(Pattern::new(
+                PatternKind::Variant { path, payload },
+                self.span_from(start),
+            ));
+        }
+
+        // A single lower-case name binds; anything else names a constant or a
+        // variant. Resolution would decide this properly; the case convention is
+        // the provisional rule until then.
+        if path.segments.len() == 1 && is_binding_name(&path.segments[0].name) {
+            return Some(Pattern::new(
+                PatternKind::Binding(path.segments[0].clone()),
+                self.span_from(start),
+            ));
+        }
+
+        Some(Pattern::new(PatternKind::Path(path), self.span_from(start)))
+    }
+
+    fn try_literal(&mut self) -> Option<Literal> {
+        let literal = match self.peek() {
+            TokenKind::Int(value) => Literal::Int(*value),
+            TokenKind::Float(value) => Literal::Float(*value),
+            TokenKind::Str(value) => Literal::Str(value.clone()),
+            TokenKind::Char(value) => Literal::Char(*value),
+            TokenKind::Ident(word) if word == "true" => Literal::Bool(true),
+            TokenKind::Ident(word) if word == "false" => Literal::Bool(false),
+            _ => return None,
+        };
+        self.advance();
+        Some(literal)
     }
 
     // --------------------------------------------------------- expressions
 
     fn parse_expression(&mut self) -> Option<Expr> {
         self.parse_binary(0)
+    }
+
+    /// Parses an expression in a position where `{` must open a block.
+    fn parse_condition(&mut self) -> Option<Expr> {
+        let saved = self.restrict_struct;
+        self.restrict_struct = true;
+        let result = self.parse_expression();
+        self.restrict_struct = saved;
+        result
     }
 
     fn parse_binary(&mut self, min_precedence: u8) -> Option<Expr> {
@@ -732,10 +996,9 @@ impl Parser {
             | TokenKind::Str(_)
             | TokenKind::Char(_)
             | TokenKind::Ident(_) => true,
-            TokenKind::Punct(text) => matches!(
-                text.as_str(),
-                "(" | "{" | "-" | "!" | "&" | "*" | ".." | "..="
-            ),
+            TokenKind::Punct(text) => {
+                matches!(text.as_str(), "(" | "-" | "!" | "&" | "*" | ".." | "..=")
+            }
             _ => false,
         }
     }
@@ -837,6 +1100,14 @@ impl Parser {
                 );
                 continue;
             }
+            if self.check_punct("?") {
+                self.advance();
+                let span = expression
+                    .span
+                    .merge(Span::new(self.last_end, self.last_end));
+                expression = Expr::new(ExprKind::Propagate(Box::new(expression)), span);
+                continue;
+            }
             if self.check_punct("[") {
                 self.advance();
                 let index = self.parse_expression()?;
@@ -922,6 +1193,31 @@ impl Parser {
                 if word == "if" {
                     return self.parse_if(start);
                 }
+                if word == "for" {
+                    return self.parse_for(start);
+                }
+                if word == "while" {
+                    return self.parse_while(start);
+                }
+                if word == "loop" {
+                    return self.parse_loop(start);
+                }
+                if word == "match" {
+                    return self.parse_match(start);
+                }
+                if word == "break" {
+                    self.advance();
+                    let value = if self.starts_expression() {
+                        Some(Box::new(self.parse_expression()?))
+                    } else {
+                        None
+                    };
+                    return Some(Expr::new(ExprKind::Break(value), self.span_from(start)));
+                }
+                if word == "continue" {
+                    self.advance();
+                    return Some(Expr::new(ExprKind::Continue, self.span_from(start)));
+                }
                 if let Some((_, what)) = NOT_YET
                     .iter()
                     .find(|(keyword, _)| *keyword == word.as_str())
@@ -931,6 +1227,9 @@ impl Parser {
                     return None;
                 }
                 let path = self.parse_path()?;
+                if self.looks_like_struct_literal() {
+                    return self.parse_struct_literal(start, path);
+                }
                 Some(Expr::new(ExprKind::Path(path), self.span_from(start)))
             }
             TokenKind::Punct(text) if text == ".." || text == "..=" => {
@@ -973,9 +1272,139 @@ impl Parser {
         }
     }
 
+    fn looks_like_struct_literal(&self) -> bool {
+        if self.restrict_struct || !self.check_punct("{") {
+            return false;
+        }
+        // `Name {}` or `Name { field: value }`.
+        matches!(self.peek_at(1), TokenKind::Punct(text) if text == "}")
+            || (matches!(self.peek_at(1), TokenKind::Ident(_))
+                && matches!(self.peek_at(2), TokenKind::Punct(text) if text == ":"))
+    }
+
+    fn parse_struct_literal(&mut self, start: usize, path: Path) -> Option<Expr> {
+        if !self.eat_punct("{") {
+            return None;
+        }
+        let mut fields = Vec::new();
+        loop {
+            self.skip_newlines();
+            if self.check_punct("}") {
+                break;
+            }
+            let field_start = self.current_start();
+            let name = self.parse_ident("a field name")?;
+            if !self.eat_punct(":") {
+                self.expected("`:` after the field name")?;
+                return None;
+            }
+            let value = self.parse_expression()?;
+            fields.push(StructLiteralField {
+                name,
+                value,
+                span: self.span_from(field_start),
+            });
+            if !self.eat_punct(",") {
+                break;
+            }
+        }
+        if !self.eat_punct("}") {
+            self.expected("`}`")?;
+            return None;
+        }
+        Some(Expr::new(
+            ExprKind::StructLiteral { path, fields },
+            self.span_from(start),
+        ))
+    }
+
+    fn parse_for(&mut self, start: usize) -> Option<Expr> {
+        self.advance();
+        let pattern = self.parse_pattern()?;
+        if !self.eat_word("in") {
+            self.expected("`in` after the loop pattern")?;
+            return None;
+        }
+        let iterable = self.parse_condition()?;
+        let body = self.parse_block()?;
+        Some(Expr::new(
+            ExprKind::For {
+                pattern,
+                iterable: Box::new(iterable),
+                body,
+            },
+            self.span_from(start),
+        ))
+    }
+
+    fn parse_while(&mut self, start: usize) -> Option<Expr> {
+        self.advance();
+        let condition = self.parse_condition()?;
+        let body = self.parse_block()?;
+        Some(Expr::new(
+            ExprKind::While {
+                condition: Box::new(condition),
+                body,
+            },
+            self.span_from(start),
+        ))
+    }
+
+    fn parse_loop(&mut self, start: usize) -> Option<Expr> {
+        self.advance();
+        let body = self.parse_block()?;
+        Some(Expr::new(ExprKind::Loop { body }, self.span_from(start)))
+    }
+
+    fn parse_match(&mut self, start: usize) -> Option<Expr> {
+        self.advance();
+        let scrutinee = self.parse_condition()?;
+        if !self.eat_punct("{") {
+            self.expected("`{` after the match subject")?;
+            return None;
+        }
+        let mut arms = Vec::new();
+        loop {
+            self.skip_newlines();
+            if self.check_punct("}") || self.at_eof() {
+                break;
+            }
+            let arm_start = self.current_start();
+            let pattern = self.parse_pattern()?;
+            let guard = if self.eat_word("if") {
+                Some(self.parse_expression()?)
+            } else {
+                None
+            };
+            if !self.eat_punct("=>") {
+                self.expected("`=>` after the pattern")?;
+                return None;
+            }
+            let body = self.parse_expression()?;
+            arms.push(MatchArm {
+                pattern,
+                guard,
+                body,
+                span: self.span_from(arm_start),
+            });
+            let _ = self.eat_punct(",");
+        }
+        if !self.eat_punct("}") {
+            self.expected("`}`")?;
+            return None;
+        }
+        Some(Expr::new(
+            ExprKind::Match {
+                scrutinee: Box::new(scrutinee),
+                arms,
+            },
+            self.span_from(start),
+        ))
+    }
+
     fn parse_if(&mut self, start: usize) -> Option<Expr> {
         self.advance();
-        let condition = self.parse_expression()?;
+        let condition = self.parse_condition()?;
         let then_block = self.parse_block()?;
 
         let else_branch = if self.eat_word("else") {
@@ -1150,9 +1579,99 @@ mod tests {
 
     #[test]
     fn names_what_is_not_parsed_yet() {
-        let (_, diagnostics) = parse_source("struct Player {\n}\n");
+        let (_, diagnostics) = parse_source("trait Display {\n}\n");
         assert_eq!(diagnostics.len(), 1);
         assert!(diagnostics[0].message.contains("not parsed yet"));
+    }
+
+    #[test]
+    fn parses_a_struct() {
+        assert_eq!(
+            dump("struct Player {\n    name: String,\n    health: Int,\n}\n"),
+            "(program (struct Player (name String) (health Int)))"
+        );
+    }
+
+    #[test]
+    fn parses_an_impl_block() {
+        assert_eq!(
+            dump("impl Player {\n    fn new() -> Player {\n        Player { health: 100 }\n    }\n}\n"),
+            "(program (impl Player (fn new (returns Player) (block (struct-literal Player (health 100))))))"
+        );
+    }
+
+    #[test]
+    fn parses_an_enum_and_a_match() {
+        let source = "fn label(s: State) -> String {\n    match s {\n        State::On(n) => \"on\",\n        State::Off => \"off\",\n        _ => \"unknown\",\n    }\n}\n";
+        assert_eq!(
+            dump(source),
+            "(program (fn label (params (s State)) (returns String) (block (match s (arm (State::On n) _ \"on\") (arm State::Off _ \"off\") (arm _ _ \"unknown\")))))"
+        );
+    }
+
+    #[test]
+    fn parses_a_match_guard() {
+        let source = "fn f(x: Int) -> Int {\n    match x {\n        n if n > 0 => 1,\n        _ => 0,\n    }\n}\n";
+        assert_eq!(
+            dump(source),
+            "(program (fn f (params (x Int)) (returns Int) (block (match x (arm n (> n 0) 1) (arm _ _ 0)))))"
+        );
+    }
+
+    #[test]
+    fn parses_an_empty_struct_literal() {
+        assert_eq!(
+            dump("fn main() {\n    let e = Empty {}\n}\n"),
+            "(program (fn main (block (let e (struct-literal Empty)))))"
+        );
+    }
+
+    #[test]
+    fn a_condition_brace_opens_a_block_not_a_struct_literal() {
+        assert_eq!(
+            dump("fn main() {\n    if flag {\n        1\n    }\n}\n"),
+            "(program (fn main (block (if flag (block 1)))))"
+        );
+    }
+
+    #[test]
+    fn parses_a_for_loop() {
+        assert_eq!(
+            dump("fn main() {\n    for n in 1..=20 {\n        println(n)\n    }\n}\n"),
+            "(program (fn main (block (for n (range= 1 20) (block (call println n))))))"
+        );
+    }
+
+    #[test]
+    fn parses_a_while_loop_and_break() {
+        assert_eq!(
+            dump("fn main() {\n    while running {\n        break\n    }\n}\n"),
+            "(program (fn main (block (while running (block (break))))))"
+        );
+    }
+
+    #[test]
+    fn parses_loop_and_continue() {
+        assert_eq!(
+            dump("fn main() {\n    loop {\n        continue\n    }\n}\n"),
+            "(program (fn main (block (loop (block (continue))))))"
+        );
+    }
+
+    #[test]
+    fn parses_the_propagate_operator() {
+        assert_eq!(
+            dump("fn start() -> Int {\n    read_config()?\n}\n"),
+            "(program (fn start (returns Int) (block (? (call read_config)))))"
+        );
+    }
+
+    #[test]
+    fn parses_a_break_with_a_value() {
+        assert_eq!(
+            dump("fn main() {\n    loop {\n        break 1\n    }\n}\n"),
+            "(program (fn main (block (loop (block (break 1))))))"
+        );
     }
 
     #[test]
@@ -1182,6 +1701,53 @@ mod tests {
     fn package_visibility_requires_its_closing_parenthesis() {
         let (_, diagnostics) = parse_source("pub(pkg fn helper() {\n}\n");
         assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    }
+
+    fn assert_parses(name: &str, source: &str) {
+        let (program, diagnostics) = parse_source(source);
+        assert!(diagnostics.is_empty(), "{name} produced {diagnostics:?}");
+        assert!(!program.items.is_empty(), "{name} produced no items");
+    }
+
+    /// The parser is only useful if it reads the programs the language
+    /// repository actually ships. These are those files, verbatim.
+    #[test]
+    fn parses_the_kryth_examples() {
+        let hello = "// Example: illustrative, not normative.\nimport std::io::{println}\n\nfn main() {\n    println(\"hello from Kryth\")\n}\n";
+
+        let fizzbuzz = concat!(
+            "import std::io::{println}\n\n",
+            "fn classify(n: Int) -> String {\n",
+            "    if n % 15 == 0 {\n        \"FizzBuzz\"\n",
+            "    } else if n % 3 == 0 {\n        \"Fizz\"\n",
+            "    } else if n % 5 == 0 {\n        \"Buzz\"\n",
+            "    } else {\n        n.to_string()\n    }\n}\n\n",
+            "fn main() {\n    for n in 1..=20 {\n        println(classify(n))\n    }\n}\n",
+        );
+
+        let player = concat!(
+            "import std::io::{println}\n\n",
+            "struct Player {\n    name: String,\n    health: Int,\n}\n\n",
+            "impl Player {\n",
+            "    fn new(name: String) -> Player {\n",
+            "        Player { name: name, health: 100 }\n    }\n\n",
+            "    fn take_damage(&mut self, amount: Int) {\n",
+            "        self.health = self.health - amount\n    }\n}\n\n",
+            "fn main() {\n    var player = Player::new(\"Ada\")\n",
+            "    player.take_damage(30)\n    println(player.health)\n}\n",
+        );
+
+        assert_parses("hello", hello);
+        assert_parses("fizzbuzz", fizzbuzz);
+        assert_parses("player", player);
+    }
+
+    #[test]
+    fn parses_a_method_receiver() {
+        assert_eq!(
+            dump("impl Player {\n    fn hit(&mut self, n: Int) {\n        x\n    }\n}\n"),
+            "(program (impl Player (fn hit (params (self _) (n Int)) (block x))))"
+        );
     }
 
     #[test]
